@@ -32,7 +32,7 @@ the next starts.
 - [ ] Migration tests (there is only schema version 1 so far)
 - [ ] Hilt: replaced for now by a small manual `AppContainer`; revisit if wiring grows
 
-## Stage 3: Anki import (this PR)
+## Stage 3: Anki import (merged)
 
 - [x] `.apkg` and `.colpkg` in all three Anki formats (anki2, anki21, zstd anki21b), with media
 - [x] `.csv` and `.txt`, including Anki's text export headers
@@ -40,13 +40,19 @@ the next starts.
 - [x] Duplicate detection, and re-importing the same deck updates in place
 - [x] Fresh start, or keep progress by replaying the real review log through FSRS
 - [x] Tests on packages made by the real Anki library, on the JVM and through Android SQLite
-- [ ] Opening .apkg files straight from a file manager or browser ("Open with")
+- [x] Opening .apkg files straight from a file manager or browser ("Open with")
 - [x] Audio and picture playback for imported cards (autoplay plus a replay button)
 - [x] Study a single deck from its page
 
+## Phase 4: Deck Library and Kaishi
+
+- [x] Kaishi listing with credit, licence status and the official source
+- [x] Guided download, then "Open with" or pick the file; installed state with Study and Open
+- [x] Downloads credited to their authors and updated in place on re-import
+- [ ] One-tap download: only if the authors grant permission
+
 ## Then
 
-- Phase 4: Deck Library and Kaishi guided install.
 - Phase 5: WaniKani (API v2, token in Android Keystore, sync, dashboard, duplicates).
 - Phase 6: Japanese features (JLPT, kanji, grammar, audio/TTS, cloze, AI examples).
 - Phase 7: notifications, backup/restore, accessibility, performance, integrity checks.

@@ -81,7 +81,7 @@ internal class ImportWriter(
         val bySourceId = existing.mapNotNull { n -> n.fields[Fields.ANKI_GUID]?.let { it to n } }.toMap()
         val keys = existing.mapNotNull { n -> NoteRules.duplicateKey(n.kind, n.fields)?.let { "${n.kind}|$it" } }.toMutableSet()
 
-        val decksByName = collection.decks().filter { it.source.kind == SourceKind.ANKI_IMPORT }.associateBy { it.name }.toMutableMap()
+        val decksByName = collection.decks().filter { it.source.kind == SourceKind.ANKI_IMPORT || it.source.kind == SourceKind.KAISHI }.associateBy { it.name }.toMutableMap()
         val newDecks = mutableListOf<Deck>()
         fun deckFor(name: String): Deck = decksByName.getOrPut(name) {
             Deck(newId(), name, source = source, createdAt = now).also { newDecks += it }

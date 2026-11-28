@@ -31,9 +31,10 @@ class AnkiImporterTest {
         name: String,
         mode: ProgressMode = ProgressMode.KEEP_PROGRESS,
         duplicates: DuplicatePolicy = DuplicatePolicy.SKIP,
+        sourceNameOverride: String? = null,
     ): ImportResult = AnkiPackageReader(JdbcSql.opener, File(tmp, "work")).read(Fixtures.file(name)).use { pkg ->
         val mappings = importer.preview(pkg.collection).noteTypes.associate { it.noteType.id to it.guess }
-        importer.import(pkg, AnkiImportOptions(mappings, mode, duplicates), File(tmp, "media"), name)
+        importer.import(pkg, AnkiImportOptions(mappings, mode, duplicates), File(tmp, "media"), sourceNameOverride ?: name)
     }
 
     private suspend fun noteWith(word: String) = store.allNotes().single { n -> n.fields.values.any { it.startsWith(word) } }
@@ -193,5 +194,14 @@ class AnkiImporterTest {
             assertEquals(1, store.cards(noteWith("Capital").id).size)
         }
     }
-}
 
+    @Test
+    fun `a Kaishi download is credited to its authors and found again on re-import`() = runTest {
+        import("modern.apkg", sourceNameOverride = "Kaishi.1.5k")
+        val decks = store.decks()
+        assertTrue(decks.all { it.source == KnownDecks.kaishi })
+        val again = import("modern.apkg", sourceNameOverride = "Kaishi.1.5k")
+        assertEquals(0, again.notesAdded)
+        assertEquals(decks.size, store.decks().size)
+    }
+}

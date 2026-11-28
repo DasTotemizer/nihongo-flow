@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +75,7 @@ class Navigator(
 )
 
 @Composable
-fun NihongoFlowApp(study: StudyService, imports: ImportService) {
+fun NihongoFlowApp(study: StudyService, imports: ImportService, incoming: Uri? = null, onIncomingHandled: () -> Unit = {}) {
     var current by rememberSaveable { mutableStateOf(Destination.HOME) }
     var stack by remember { mutableStateOf(listOf<Overlay>()) }
     // Bumped whenever data may have changed, so screens reload.
@@ -89,6 +90,14 @@ fun NihongoFlowApp(study: StudyService, imports: ImportService) {
             back = { stack = stack.dropLast(1); refresh++ },
             studyDeck = { deckId -> review.start(deckId = deckId); stack = emptyList(); current = Destination.REVIEW },
         )
+    }
+
+    // A deck opened from a browser or file manager goes straight to the import preview.
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            nav.open(Overlay.Import(incoming.toString()))
+            onIncomingHandled()
+        }
     }
 
     val context = LocalContext.current
