@@ -297,4 +297,39 @@ class StudyServiceTest {
         assertTrue("taberu.mp3" in production.backSounds)
         assertTrue(production.back.none { "[sound:" in it.text })
     }
+
+    @Test
+    fun `listening review is opt in and adds a card only for words with audio`() = runTest {
+        val deck = service.createDeck("Words")
+        val withAudio = assertIs<SaveNoteResult.Saved>(
+            service.saveNote(deck.id, NoteKind.VOCABULARY, mapOf(Fields.WORD to "食べる", Fields.READING to "たべる", Fields.MEANING to "to eat", Fields.AUDIO to "[sound:taberu.mp3]")),
+        ).note
+        val silent = assertIs<SaveNoteResult.Saved>(vocab(deck.id, "飲む", "のむ", "to drink")).note
+        assertTrue(store.cards(withAudio.id).none { it.template == CardTemplate.LISTENING })
+
+        val recognition = store.cards(withAudio.id).first { it.template == CardTemplate.RECOGNITION }
+        service.answer(recognition.id, Rating.GOOD, 3000)
+        val settings = service.settings()
+        service.saveSettings(settings.copy(enabledDirections = settings.enabledDirections + ReviewDirection.LISTENING))
+
+        val listening = store.cards(withAudio.id).single { it.template == CardTemplate.LISTENING }
+        assertTrue(store.cards(silent.id).none { it.template == CardTemplate.LISTENING })
+        assertEquals(1, store.reviewsFor(recognition.id).size) // history untouched
+        val face = service.cardFace(listening.id)!!
+        assertEquals(listOf("taberu.mp3"), face.frontSounds)
+        assertTrue(face.front.none { "食べる" in it.text })
+        assertTrue(face.back.any { it.text == "食べる" })
+    }
+
+    @Test
+    fun `JLPT levels come from the field or Anki-style tags`() = runTest {
+        val now = clock.now
+        fun n(fields: Map<String, String>, tags: Set<String> = emptySet()) =
+            Note("x", "d", NoteKind.VOCABULARY, fields, tags, createdAt = now, updatedAt = now)
+        assertEquals("N5", Jlpt.of(n(mapOf(Fields.JLPT to "N5"))))
+        assertEquals("N4", Jlpt.of(n(emptyMap(), setOf("JLPT_N4"))))
+        assertEquals("N3", Jlpt.of(n(emptyMap(), setOf("Japanese::JLPT::N3"))))
+        assertEquals("N2", Jlpt.of(n(emptyMap(), setOf("jlpt2"))))
+        assertEquals(null, Jlpt.of(n(emptyMap(), setOf("verb", "N"))))
+    }
 }

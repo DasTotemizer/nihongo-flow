@@ -67,6 +67,8 @@ internal class ImportWriter(
     private val now: Instant,
     private val newId: () -> String,
     private val source: ContentSource,
+    /** Whether listening review is on, so words with audio get their listening card too. */
+    private val listening: Boolean = false,
 ) {
     suspend fun write(
         incoming: List<IncomingNote>,
@@ -125,7 +127,7 @@ internal class ImportWriter(
                 updatedAt = now,
             )
             val existingCards = previous?.let { collection.cards(it.id) }.orEmpty()
-            val r = CardGenerator.reconcile(note, existingCards, now, nextNewPosition = { ++position }, newId = newId)
+            val r = CardGenerator.reconcile(note, existingCards, now, nextNewPosition = { ++position }, newId = newId, listening = listening)
             val fresh = r.created.map { card ->
                 val src = n.cards[card.templateKey]
                 if (src?.suspended == true) card.copy(suspended = true) else card

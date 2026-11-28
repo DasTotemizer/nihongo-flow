@@ -220,7 +220,8 @@ class StudyService(
         )
         var position = collection.maxNewPosition()
         val existingCards = previous?.let { collection.cards(it.id) }.orEmpty()
-        val r = CardGenerator.reconcile(note, existingCards, now, nextNewPosition = { ++position }, newId = newId)
+        val listening = ReviewDirection.LISTENING in progress.settings().enabledDirections
+        val r = CardGenerator.reconcile(note, existingCards, now, nextNewPosition = { ++position }, newId = newId, listening = listening)
         collection.saveNote(note, r.created, r.updated)
         return SaveNoteResult.Saved(note, r.created.size)
     }
@@ -291,7 +292,30 @@ class StudyService(
     suspend fun saveSettings(settings: StudySettings) {
         settings.workload() // validates
         settings.scheduler()
+        val before = progress.settings()
         progress.saveSettings(settings)
+        if (ReviewDirection.LISTENING in settings.enabledDirections && ReviewDirection.LISTENING !in before.enabledDirections) {
+            addMissingCards()
+        }
+    }
+
+    /**
+     * Gives every note the cards it should have now (such as listening cards for words with
+     * audio). Existing cards, their memory and history are untouched. Returns how many were added.
+     */
+    suspend fun addMissingCards(): Int {
+        val now = clock.now()
+        var position = collection.maxNewPosition()
+        var added = 0
+        for (note in collection.allNotes()) {
+            val existing = collection.cards(note.id)
+            val r = CardGenerator.reconcile(note, existing, now, nextNewPosition = { ++position }, newId = newId, listening = true)
+            if (r.created.isNotEmpty() || r.updated.isNotEmpty()) {
+                collection.saveNote(note, r.created, r.updated)
+                added += r.created.size
+            }
+        }
+        return added
     }
 
     suspend fun stats(): ProgressStats {

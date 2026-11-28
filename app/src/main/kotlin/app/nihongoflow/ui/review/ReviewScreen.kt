@@ -82,6 +82,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import app.nihongoflow.media.MediaFiles
 import app.nihongoflow.media.SoundPlayer
+import app.nihongoflow.media.DevicePrefs
+import app.nihongoflow.media.JapaneseVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -89,12 +91,17 @@ import kotlinx.coroutines.withContext
 fun ReviewScreen(vm: ReviewViewModel, nav: Navigator, modifier: Modifier = Modifier) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
+    // Kept for the whole review, so the phone's voice doesn't start up again for every card.
+    val context = LocalContext.current
+    val sounds = remember { SoundPlayer(context) }
+    val voice = remember { JapaneseVoice(context) }
+    DisposableEffect(Unit) { onDispose { sounds.stop(); voice.shutdown() } }
 
     Box(modifier.fillMaxSize().padding(20.dp)) {
         when (val s = ui) {
             ReviewUi.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is ReviewUi.Ready -> ReadyContent(s, vm, nav)
-            is ReviewUi.Showing -> CardContent(s, vm)
+            is ReviewUi.Showing -> CardContent(s, vm, sounds, voice)
             is ReviewUi.Finished -> FinishedContent(s.answered, vm, nav)
         }
     }
@@ -140,18 +147,29 @@ private fun ReadyContent(s: ReviewUi.Ready, vm: ReviewViewModel, nav: Navigator)
 }
 
 @Composable
-private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
+private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundPlayer, voice: JapaneseVoice) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(s.cardId) { runCatching { focus.requestFocus() } }
     val context = LocalContext.current
-    val sounds = remember { SoundPlayer(context) }
-    DisposableEffect(Unit) { onDispose { sounds.stop() } }
+    // With no recording at all, the phone's voice can read the word once the answer shows.
+    val spoken = remember(s.cardId) {
+        if (s.face.frontSounds.isEmpty() && s.face.backSounds.isEmpty() && DevicePrefs.speakWithoutRecording(context)) {
+            s.face.back.firstOrNull { it.japanese && it.role == FaceLine.Role.PROMPT && it.cloze == null }?.text
+        } else null
+    }
     // The question's audio plays when the card shows, the answer's when it's revealed.
     LaunchedEffect(s.cardId, s.revealed) {
         val toPlay = if (s.revealed) s.face.backSounds else s.face.frontSounds
         if (toPlay.isNotEmpty() || !s.revealed) sounds.play(toPlay)
+        if (!s.revealed) voice.stop() else spoken?.let { voice.speak(it) }
     }
-    val replay = if (s.revealed) s.face.frontSounds + s.face.backSounds else s.face.frontSounds
+    val recorded = if (s.revealed) s.face.frontSounds + s.face.backSounds else s.face.frontSounds
+    val canSpeak = s.revealed && spoken != null
+    val replayAction: (() -> Unit)? = when {
+        recorded.isNotEmpty() -> { { sounds.play(recorded) } }
+        canSpeak -> { { voice.speak(spoken!!) } }
+        else -> null
+    }
     val pictures = if (s.revealed) s.face.backImages else s.face.frontImages
     var drag by remember(s.cardId) { mutableFloatStateOf(0f) }
 
@@ -221,10 +239,10 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
-                if (replay.isNotEmpty()) {
+                if (replayAction != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         FilledTonalButton(
-                            onClick = { sounds.play(replay) },
+                            onClick = replayAction,
                             contentPadding = PaddingValues(horizontal = 14.dp),
                             modifier = Modifier.heightIn(min = 40.dp),
                         ) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.nihongoflow.core.study.Jlpt
 import app.nihongoflow.core.study.NoteKind
 import app.nihongoflow.core.study.ProgressStats
 import app.nihongoflow.core.study.StudyService
@@ -78,6 +79,17 @@ fun ProgressScreen(study: StudyService, refresh: Int, modifier: Modifier = Modif
             Stat("Cards", s.totalCards)
             Stat("Cards not studied yet", s.cardsNotStarted)
             if (s.suspendedCards > 0) Stat("Suspended cards", s.suspendedCards)
+            if (s.jlptWords.isNotEmpty()) {
+                Text("Words by JLPT level (started / total)", style = MaterialTheme.typography.titleSmall)
+                Jlpt.LEVELS.forEach { level ->
+                    s.jlptWords[level]?.let { total ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(level, modifier = Modifier.weight(1f))
+                            Text("${s.jlptStarted[level] ?: 0} / $total", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
             if (s.totalReviews == 0 && s.totalCards > 0) {
                 MutedText("Nothing reviewed yet. The figures below fill in as you study.")
             }

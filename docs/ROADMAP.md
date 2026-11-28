@@ -60,9 +60,16 @@ the next starts.
 - [x] Disconnect removes the token and cached data
 - See [WANIKANI.md](WANIKANI.md)
 
+## Phase 6: Japanese features
+
+- [x] JLPT levels from a JLPT field or Anki-style tags (`JLPT_N5`, `JLPT::N4`), on cards and in Progress
+- [x] Kanji, grammar, cloze and custom cards (since stage 2; the cloze pattern fixed for Android)
+- [x] Listening review: opt-in direction; each word with a recording gets a card that plays it first
+- [x] Audio: recordings play on reveal with "Play again"; the phone's Japanese voice reads words without one (can be switched off)
+- [ ] AI example sentences: left out for now at Lee's choice (would use the learner's own key)
+
 ## Then
 
-- Phase 6: Japanese features (JLPT, kanji, grammar, audio/TTS, cloze, AI examples).
 - Phase 7: notifications, backup/restore, accessibility, performance, integrity checks.
 
 ## Open decisions

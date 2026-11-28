@@ -6,17 +6,20 @@ import kotlinx.datetime.Instant
 object CardGenerator {
 
     /** Template keys (see [Card.templateKey]) the note should have, with their template and cloze number. */
-    fun requiredCards(note: Note): List<Pair<CardTemplate, Int>> {
-        val all = allCards(note)
+    fun requiredCards(note: Note, listening: Boolean = false): List<Pair<CardTemplate, Int>> {
+        val all = allCards(note).filter { listening || it.first != CardTemplate.LISTENING }
         val only = note.field(Fields.ONLY_CARDS).split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         if (note.kind == NoteKind.CLOZE || only.isEmpty()) return all
-        return all.filter { (t, n) -> keyOf(t, n) in only }.ifEmpty { all }
+        // An imported note keeps the cards it had in Anki; a listening card is Nihongo Flow's own extra.
+        val (listening, others) = all.partition { it.first == CardTemplate.LISTENING }
+        return others.filter { (t, n) -> keyOf(t, n) in only }.ifEmpty { others } + listening
     }
 
     private fun allCards(note: Note): List<Pair<CardTemplate, Int>> = when (note.kind) {
         NoteKind.VOCABULARY -> buildList {
             add(CardTemplate.RECOGNITION to 0)
             if (note.field(Fields.MEANING).isNotBlank()) add(CardTemplate.PRODUCTION to 0)
+            if (MediaRefs.sounds(note.field(Fields.AUDIO)).isNotEmpty()) add(CardTemplate.LISTENING to 0)
         }
         NoteKind.KANJI -> buildList {
             add(CardTemplate.KANJI_MEANING to 0)
@@ -42,8 +45,10 @@ object CardGenerator {
         now: Instant,
         nextNewPosition: () -> Long,
         newId: () -> String,
+        /** Listening cards are made only while listening review is on; once made they stay. */
+        listening: Boolean = false,
     ): Reconciliation {
-        val required = requiredCards(note)
+        val required = requiredCards(note, listening || existing.any { it.template == CardTemplate.LISTENING && !it.suspended })
         val requiredKeys = required.map { (t, n) -> keyOf(t, n) }.toSet()
         val byKey = existing.associateBy { it.templateKey }
         val created = required

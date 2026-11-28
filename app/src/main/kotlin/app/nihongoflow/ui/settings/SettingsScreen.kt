@@ -24,6 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.nihongoflow.media.DevicePrefs
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.nihongoflow.core.study.ReviewDirection
 import app.nihongoflow.core.study.StudyService
@@ -43,6 +45,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Modifier) {
     var settings by remember { mutableStateOf<StudySettings?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     LaunchedEffect(Unit) { settings = study.settings() }
 
     fun update(change: (StudySettings) -> StudySettings) {
@@ -168,6 +171,17 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
         }
 
         SectionCard {
+            Text("Sound", style = MaterialTheme.typography.titleMedium)
+            var speak by remember { mutableStateOf(DevicePrefs.speakWithoutRecording(context)) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Read words aloud when a card has no recording", modifier = Modifier.weight(1f))
+                Switch(checked = speak, onCheckedChange = { speak = it; DevicePrefs.setSpeakWithoutRecording(context, it) })
+            }
+            MutedText("Uses your phone's Japanese voice. Recordings from imported decks always come first.")
+            MutedText("Listening review: switch it on under Review directions. Every word with a recording gets a card where you hear it first.")
+        }
+
+        SectionCard {
             Text("Memory target", style = MaterialTheme.typography.titleMedium)
             Text("Aim to remember ${Formats.percent(s.desiredRetention)} of cards when they come up")
             Slider(
@@ -195,4 +209,5 @@ private fun directionLabel(d: ReviewDirection) = when (d) {
     ReviewDirection.GRAMMAR -> "Grammar"
     ReviewDirection.CUSTOM -> "My question & answer cards"
     ReviewDirection.CLOZE -> "Cloze sentences"
+    ReviewDirection.LISTENING -> "Listening (hear a word, recall it)"
 }
