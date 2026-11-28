@@ -167,6 +167,8 @@ class StudyService(
     suspend fun deck(id: String): Deck? = collection.deck(id)
     suspend fun notes(deckId: String): List<Note> = collection.notes(deckId)
     suspend fun note(id: String): Note? = collection.note(id)
+    suspend fun allNotes(): List<Note> = collection.allNotes()
+    suspend fun noteOfCard(cardId: CardId): Note? = collection.card(cardId)?.let { collection.note(it.noteId) }
     suspend fun cardCount(deckId: String): Int = collection.cardCount(deckId)
 
     suspend fun createDeck(name: String, description: String = "", source: ContentSource = ContentSource.USER): Deck {

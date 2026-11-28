@@ -45,6 +45,7 @@ include(":core:holiday")
 include(":core:workload")
 include(":core:study")
 include(":core:anki")
+include(":core:wanikani")
 
 if (hasAndroidSdk) {
     include(":app")

@@ -51,9 +51,17 @@ the next starts.
 - [x] Downloads credited to their authors and updated in place on re-import
 - [ ] One-tap download: only if the authors grant permission
 
+## Phase 5: WaniKani (read only)
+
+- [x] Connect with a personal access token, checked before saving, encrypted with a Keystore key
+- [x] Incremental sync of user, subjects and assignments; pagination; rate limits
+- [x] Offline cache and dashboard (level, reviews, SRS stages, next review)
+- [x] Words in both apps found, and shown on their cards; schedules stay separate
+- [x] Disconnect removes the token and cached data
+- See [WANIKANI.md](WANIKANI.md)
+
 ## Then
 
-- Phase 5: WaniKani (API v2, token in Android Keystore, sync, dashboard, duplicates).
 - Phase 6: Japanese features (JLPT, kanji, grammar, audio/TTS, cloze, AI examples).
 - Phase 7: notifications, backup/restore, accessibility, performance, integrity checks.
 

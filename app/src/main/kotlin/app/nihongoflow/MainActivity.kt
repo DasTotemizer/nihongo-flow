@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as NihongoFlowApplication).container
         setContent {
             NihongoFlowTheme {
-                NihongoFlowApp(container.study, container.imports, incoming.value) { incoming.value = null }
+                NihongoFlowApp(container.study, container.imports, container.wanikani, incoming.value) { incoming.value = null }
             }
         }
     }

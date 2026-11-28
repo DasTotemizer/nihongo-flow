@@ -85,6 +85,7 @@ dependencies {
     implementation(project(":core:holiday"))
     implementation(project(":core:workload"))
     implementation(project(":core:study"))
+    implementation(project(":core:wanikani"))
     implementation(project(":core:anki")) {
         // The desktop jar is swapped for the Android build of the same library.
         exclude(group = "com.github.luben", module = "zstd-jni")

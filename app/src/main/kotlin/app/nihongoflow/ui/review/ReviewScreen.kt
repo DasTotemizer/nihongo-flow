@@ -237,6 +237,7 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 val lines = if (s.revealed) s.face.back else s.face.front
                 lines.forEach { FaceLineView(it) }
                 pictures.forEach { CardPicture(it) }
+                if (s.revealed) s.extra?.let { MutedText(it) }
                 if (!s.revealed) {
                     Spacer(Modifier.height(8.dp))
                     MutedText("Tap to show the answer")

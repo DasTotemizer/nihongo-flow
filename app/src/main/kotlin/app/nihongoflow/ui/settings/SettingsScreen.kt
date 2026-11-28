@@ -66,6 +66,12 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
         }
 
         SectionCard {
+            Text("WaniKani", style = MaterialTheme.typography.titleMedium)
+            MutedText("Connect your WaniKani account to see your level and reviews, and which words you're learning in both. Read only.")
+            Button(onClick = { nav.open(Overlay.WaniKani) }) { Text("Open WaniKani") }
+        }
+
+        SectionCard {
             Text("Daily sessions", style = MaterialTheme.typography.titleMedium)
             Stepper("Usual session length", s.targetSessionMinutes, 3..60, suffix = " min") { v ->
                 update { it.copy(targetSessionMinutes = v, maxSessionMinutes = maxOf(it.maxSessionMinutes, v)) }

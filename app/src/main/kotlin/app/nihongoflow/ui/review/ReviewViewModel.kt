@@ -36,13 +36,19 @@ sealed interface ReviewUi {
         val remaining: Int,
         /** Forgot and Remembered only, instead of Again, Hard, Good and Easy. */
         val twoButtons: Boolean = true,
+        /** Shown under the answer, such as "Also on WaniKani · Guru". */
+        val extra: String? = null,
     ) : ReviewUi
 
     data class Finished(val answered: Int) : ReviewUi
 }
 
 /** Holds the running session, so it survives switching tabs. No learning logic lives here. */
-class ReviewViewModel(private val study: StudyService) : ViewModel() {
+class ReviewViewModel(
+    private val study: StudyService,
+    /** A note about the card from elsewhere, such as its WaniKani stage. Never affects scheduling. */
+    private val extraInfo: suspend (CardId) -> String? = { null },
+) : ViewModel() {
 
     private val _ui = MutableStateFlow<ReviewUi>(ReviewUi.Loading)
     val ui: StateFlow<ReviewUi> = _ui.asStateFlow()
@@ -136,12 +142,13 @@ class ReviewViewModel(private val study: StudyService) : ViewModel() {
             answered = current.answered,
             remaining = current.remaining + 1,
             twoButtons = study.settings().twoButtonReview,
+            extra = runCatching { extraInfo(next) }.getOrNull(),
         )
     }
 
     companion object {
-        fun factory(study: StudyService): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ReviewViewModel(study) }
+        fun factory(study: StudyService, extraInfo: suspend (CardId) -> String? = { null }): ViewModelProvider.Factory = viewModelFactory {
+            initializer { ReviewViewModel(study, extraInfo) }
         }
     }
 }

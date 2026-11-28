@@ -5,6 +5,7 @@ import app.nihongoflow.core.study.StudyService
 import app.nihongoflow.data.NihongoFlowDatabase
 import app.nihongoflow.data.RoomStore
 import app.nihongoflow.importer.ImportService
+import app.nihongoflow.wanikani.WaniKaniService
 
 /**
  * Manual dependency container. One database and one StudyService for the whole app.
@@ -16,4 +17,5 @@ class AppContainer(context: Context) {
     private val store = RoomStore(database)
     val study: StudyService = StudyService(collection = store, progress = store)
     val imports: ImportService = ImportService(context.applicationContext, store, store, store)
+    val wanikani: WaniKaniService = WaniKaniService(context.applicationContext, study)
 }
