@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.padding
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,6 +40,7 @@ import app.nihongoflow.ui.decks.NoteEditorScreen
 import app.nihongoflow.ui.home.HomeScreen
 import app.nihongoflow.ui.progress.ProgressScreen
 import app.nihongoflow.ui.review.ReviewScreen
+import app.nihongoflow.ui.review.ReviewUi
 import app.nihongoflow.ui.review.ReviewViewModel
 import app.nihongoflow.ui.settings.HolidayScreen
 import app.nihongoflow.ui.settings.SettingsScreen
@@ -67,6 +69,8 @@ class Navigator(
     val goTo: (Destination) -> Unit,
     val open: (Overlay) -> Unit,
     val back: () -> Unit,
+    /** Starts a review session with only this deck's cards. */
+    val studyDeck: (String) -> Unit = {},
 )
 
 @Composable
@@ -83,6 +87,7 @@ fun NihongoFlowApp(study: StudyService, imports: ImportService) {
             goTo = { d -> stack = emptyList(); current = d; refresh++ },
             open = { o -> stack = stack + o },
             back = { stack = stack.dropLast(1); refresh++ },
+            studyDeck = { deckId -> review.start(deckId = deckId); stack = emptyList(); current = Destination.REVIEW },
         )
     }
 
@@ -103,9 +108,14 @@ fun NihongoFlowApp(study: StudyService, imports: ImportService) {
     BackHandler(enabled = stack.isNotEmpty()) { nav.back() }
     BackHandler(enabled = stack.isEmpty() && current != Destination.HOME) { nav.goTo(Destination.HOME) }
 
+    // While a card is on screen the bottom bar steps aside to give the card the room.
+    val reviewUi by review.ui.collectAsStateWithLifecycle()
+    val reviewing = current == Destination.REVIEW && stack.isEmpty() &&
+        (reviewUi is ReviewUi.Showing || (reviewUi is ReviewUi.Loading && review.inSession))
+
     Scaffold(
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+            if (!reviewing) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
                 Destination.entries.forEach { d ->
                     NavigationBarItem(
                         selected = current == d && stack.isEmpty(),

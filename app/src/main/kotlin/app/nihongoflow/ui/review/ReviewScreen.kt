@@ -61,6 +61,29 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import app.nihongoflow.media.MediaFiles
+import app.nihongoflow.media.SoundPlayer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ReviewScreen(vm: ReviewViewModel, nav: Navigator, modifier: Modifier = Modifier) {
@@ -120,6 +143,16 @@ private fun ReadyContent(s: ReviewUi.Ready, vm: ReviewViewModel, nav: Navigator)
 private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(s.cardId) { runCatching { focus.requestFocus() } }
+    val context = LocalContext.current
+    val sounds = remember { SoundPlayer(context) }
+    DisposableEffect(Unit) { onDispose { sounds.stop() } }
+    // The question's audio plays when the card shows, the answer's when it's revealed.
+    LaunchedEffect(s.cardId, s.revealed) {
+        val toPlay = if (s.revealed) s.face.backSounds else s.face.frontSounds
+        if (toPlay.isNotEmpty() || !s.revealed) sounds.play(toPlay)
+    }
+    val replay = if (s.revealed) s.face.frontSounds + s.face.backSounds else s.face.frontSounds
+    val pictures = if (s.revealed) s.face.backImages else s.face.frontImages
     var drag by remember(s.cardId) { mutableFloatStateOf(0f) }
 
     Column(
@@ -142,10 +175,22 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val total = s.answered + s.remaining
-        LinearProgressIndicator(
-            progress = { if (total == 0) 0f else s.answered.toFloat() / total },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LinearProgressIndicator(
+                progress = { if (total == 0) 0f else s.answered.toFloat() / total },
+                modifier = Modifier.weight(1f),
+            )
+            // Small, out of the card's way; everything answered is already saved.
+            OutlinedButton(
+                onClick = { vm.finishEarly() },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.heightIn(min = 40.dp),
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Stop", style = MaterialTheme.typography.labelLarge)
+            }
+        }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -176,8 +221,22 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
+                if (replay.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        FilledTonalButton(
+                            onClick = { sounds.play(replay) },
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.heightIn(min = 40.dp),
+                        ) {
+                            Icon(SpeakerIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Play again", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
                 val lines = if (s.revealed) s.face.back else s.face.front
                 lines.forEach { FaceLineView(it) }
+                pictures.forEach { CardPicture(it) }
                 if (!s.revealed) {
                     Spacer(Modifier.height(8.dp))
                     MutedText("Tap to show the answer")
@@ -213,9 +272,28 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 }
             }
         }
-        TextButton(onClick = { vm.finishEarly() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Stop for now")
-        }
+    }
+}
+
+/** Material's "volume up" shape (only the core icon set is bundled). */
+private val SpeakerIcon: ImageVector by lazy {
+    ImageVector.Builder("Speaker", 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = addPathNodes(
+            "M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02z" +
+                "M14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z",
+        ),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
+@Composable
+private fun CardPicture(name: String) {
+    val context = LocalContext.current
+    val picture by produceState<ImageBitmap?>(null, name) {
+        value = withContext(Dispatchers.IO) { MediaFiles.file(context, name)?.let { MediaFiles.picture(it) }?.asImageBitmap() }
+    }
+    picture?.let {
+        Image(it, contentDescription = null, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp), contentScale = ContentScale.Fit)
     }
 }
 
