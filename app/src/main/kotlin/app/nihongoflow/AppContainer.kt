@@ -1,6 +1,7 @@
 package app.nihongoflow
 
 import android.content.Context
+import app.nihongoflow.backup.BackupService
 import app.nihongoflow.core.study.StudyService
 import app.nihongoflow.data.NihongoFlowDatabase
 import app.nihongoflow.data.RoomStore
@@ -18,4 +19,5 @@ class AppContainer(context: Context) {
     val study: StudyService = StudyService(collection = store, progress = store)
     val imports: ImportService = ImportService(context.applicationContext, store, store, store)
     val wanikani: WaniKaniService = WaniKaniService(context.applicationContext, study)
+    val backups: BackupService = BackupService(context.applicationContext, { database })
 }

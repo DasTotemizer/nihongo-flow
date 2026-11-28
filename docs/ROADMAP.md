@@ -70,7 +70,9 @@ the next starts.
 
 ## Then
 
-- Phase 7: notifications, backup/restore, accessibility, performance, integrity checks.
+- Phase 7 (built): a daily study reminder (only when cards are actually due), backup to
+  one file and restore with an automatic safety copy, a read-only data check that can add
+  missing cards, and a spoken label for revealing the answer.
 
 ## Open decisions
 

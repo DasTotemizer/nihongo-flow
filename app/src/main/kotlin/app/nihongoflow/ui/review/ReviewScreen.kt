@@ -213,7 +213,7 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundP
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clickable(enabled = !s.revealed) { vm.reveal() }
+                .clickable(enabled = !s.revealed, onClickLabel = "Show the answer") { vm.reveal() }
                 .pointerInput(s.cardId, s.revealed) {
                     if (!s.revealed) return@pointerInput
                     // Swipe left for Again, right for Good, once the answer is showing.

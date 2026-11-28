@@ -181,6 +181,8 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
             MutedText("Listening review: switch it on under Review directions. Every word with a recording gets a card where you hear it first.")
         }
 
+        ReminderSection()
+
         SectionCard {
             Text("Memory target", style = MaterialTheme.typography.titleMedium)
             Text("Aim to remember ${Formats.percent(s.desiredRetention)} of cards when they come up")
@@ -199,6 +201,8 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
             MutedText("Scheduling uses FSRS through java-fsrs by Open Spaced Repetition (MIT licence).")
             MutedText("Your data stays on this device. Nothing is sent anywhere.")
         }
+        BackupSection()
+        DataCheckSection()
     }
 }
 

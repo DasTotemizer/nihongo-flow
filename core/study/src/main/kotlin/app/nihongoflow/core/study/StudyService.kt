@@ -318,6 +318,9 @@ class StudyService(
         return added
     }
 
+    /** Read-only data check; see [IntegrityCheck]. */
+    suspend fun checkData(): IntegrityReport = IntegrityCheck.run(collection, progress)
+
     suspend fun stats(): ProgressStats {
         val settings = progress.settings()
         val now = clock.now()

@@ -332,4 +332,22 @@ class StudyServiceTest {
         assertEquals("N2", Jlpt.of(n(emptyMap(), setOf("jlpt2"))))
         assertEquals(null, Jlpt.of(n(emptyMap(), setOf("verb", "N"))))
     }
+
+    @Test
+    fun `the data check finds nothing wrong after normal use and spots orphans`() = runTest {
+        StarterDeck.install(service)
+        val session = service.startSession(service.plan())
+        repeat(5) { session.next(clock.now)?.let { id -> session.onAnswered(id, service.answer(id, Rating.GOOD, 4000), clock.now) } }
+        val ok = service.checkData()
+        assertTrue(ok.healthy, ok.toString())
+        assertTrue(ok.reviews > 0)
+
+        // A note saved straight into a deck that doesn't exist.
+        val stray = Note("stray", "no-such-deck", NoteKind.BASIC, mapOf(Fields.FRONT to "a", Fields.BACK to "b"), createdAt = clock.now, updatedAt = clock.now)
+        store.saveNote(stray, emptyList(), emptyList())
+        val bad = service.checkData()
+        assertEquals(1, bad.itemsWithoutDeck)
+        assertEquals(1, bad.notesMissingCards)
+        assertTrue(!bad.healthy)
+    }
 }
