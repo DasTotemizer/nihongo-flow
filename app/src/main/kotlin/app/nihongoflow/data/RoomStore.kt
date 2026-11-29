@@ -114,6 +114,13 @@ class RoomStore(private val db: NihongoFlowDatabase) : CollectionRepository, Pro
         p.deleteDeferrals(listOf(record.cardId))
     }
 
+    override suspend fun resetToNew(cardIds: List<CardId>) = db.withTransaction {
+        cardIds.chunked(500).forEach { ids ->
+            p.deleteMemory(ids)
+            p.deleteDeferrals(ids)
+        }
+    }
+
     override suspend fun reviewsSince(since: Instant) =
         p.reviewsSince(since.toEpochMillisClamped()).map { it.toDomain() }
 
@@ -276,6 +283,12 @@ class RoomStore(private val db: NihongoFlowDatabase) : CollectionRepository, Pro
             enabledDirections = enabledDirections.split(",").filter { it.isNotBlank() }
                 .mapNotNull { name -> ReviewDirection.entries.firstOrNull { it.name == name.trim() } }.toSet(),
             twoButtonReview = twoButtonReview,
+            fsrsParameters = fsrsParameters?.split(",")?.map { it.trim().toDouble() }
+                ?.takeIf { app.nihongoflow.core.scheduler.ParameterSafeguards.problems(it).isEmpty() },
+            fsrsFittedAt = fsrsFittedAt?.let { Instant.parse(it) },
+            fsrsFittedFrom = fsrsFittedFrom,
+            introduceNewWords = introduceNewWords,
+            slowNewWords = slowNewWords,
         )
 
         fun StudySettings.toEntity() = SettingsEntity(
@@ -290,6 +303,11 @@ class RoomStore(private val db: NihongoFlowDatabase) : CollectionRepository, Pro
             dayStartHour = dayStartHour,
             enabledDirections = enabledDirections.map { it.name }.sorted().joinToString(","),
             twoButtonReview = twoButtonReview,
+            fsrsParameters = fsrsParameters?.joinToString(",") { it.toString() },
+            fsrsFittedAt = fsrsFittedAt?.toString(),
+            fsrsFittedFrom = fsrsFittedFrom,
+            introduceNewWords = introduceNewWords,
+            slowNewWords = slowNewWords,
         )
     }
 }

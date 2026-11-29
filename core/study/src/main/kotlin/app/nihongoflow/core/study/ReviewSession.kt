@@ -46,4 +46,15 @@ class ReviewSession(
     }
 
     val remaining: Int get() = queue.size + waiting.size
+
+    private val introduced = mutableSetOf<CardId>()
+
+    /** Whether a new card should be shown in full first, untested (once per session). */
+    fun needsIntroduction(cardId: CardId, isNew: Boolean): Boolean = isNew && cardId !in introduced
+
+    /** The card was introduced: its first quick check comes after [gap] other cards. */
+    fun introduced(cardId: CardId, gap: Int = 2) {
+        introduced += cardId
+        queue.add(minOf(gap, queue.size), cardId)
+    }
 }

@@ -16,6 +16,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +104,29 @@ fun HomeScreen(
                         review.start()
                         nav.goTo(Destination.REVIEW)
                     }) { Text(if (plan.suggested) "Continue learning" else "Practise a little") }
+                }
+            }
+        }
+
+        s.newWordPace?.takeIf { it.slowed }?.let { pace ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Taking new words a bit slower", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "You've remembered ${pace.remembered} of your last ${pace.checked} new words the next day. " +
+                            "${pace.today} new ${if (pace.today == 1) "word" else "words"} today instead of ${pace.usual} gives each one a better chance to stick. " +
+                            "It goes back to ${pace.usual} a day by itself once more of them stick.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = {
+                        scope.launch {
+                            study.saveSettings(study.settings().copy(slowNewWords = false))
+                            reload++
+                        }
+                    }) { Text("Keep ${pace.usual} a day anyway") }
                 }
             }
         }

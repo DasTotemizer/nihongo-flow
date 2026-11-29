@@ -84,6 +84,11 @@ class InMemoryStore : CollectionRepository, ProgressRepository, ImportRepository
         deferrals = deferrals - record.cardId
     }
 
+    override suspend fun resetToNew(cardIds: List<CardId>) {
+        cardIds.forEach { memory.remove(it) }
+        deferrals = deferrals - cardIds.toSet()
+    }
+
     override suspend fun reviewsSince(since: Instant) = history.filter { it.reviewedAt >= since }
     override suspend fun reviewsFor(cardId: CardId) = history.filter { it.cardId == cardId }
     override suspend fun lastReviewTime() = history.maxOfOrNull { it.reviewedAt }

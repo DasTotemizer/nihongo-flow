@@ -32,7 +32,7 @@ the next starts.
 - [ ] Migration tests (there is only schema version 1 so far)
 - [ ] Hilt: replaced for now by a small manual `AppContainer`; revisit if wiring grows
 
-## Stage 3: Anki import (this PR)
+## Stage 3: Anki import (merged)
 
 - [x] `.apkg` and `.colpkg` in all three Anki formats (anki2, anki21, zstd anki21b), with media
 - [x] `.csv` and `.txt`, including Anki's text export headers
@@ -40,20 +40,54 @@ the next starts.
 - [x] Duplicate detection, and re-importing the same deck updates in place
 - [x] Fresh start, or keep progress by replaying the real review log through FSRS
 - [x] Tests on packages made by the real Anki library, on the JVM and through Android SQLite
-- [ ] Opening .apkg files straight from a file manager or browser ("Open with")
+- [x] Opening .apkg files straight from a file manager or browser ("Open with")
 - [x] Audio and picture playback for imported cards (autoplay plus a replay button)
 - [x] Study a single deck from its page
 
+## Phase 4: Deck Library and Kaishi
+
+- [x] Kaishi listing with credit, licence status and the official source
+- [x] Guided download, then "Open with" or pick the file; installed state with Study and Open
+- [x] Downloads credited to their authors and updated in place on re-import
+- [ ] One-tap download: only if the authors grant permission
+
+## Phase 5: WaniKani (read only)
+
+- [x] Connect with a personal access token, checked before saving, encrypted with a Keystore key
+- [x] Incremental sync of user, subjects and assignments; pagination; rate limits
+- [x] Offline cache and dashboard (level, reviews, SRS stages, next review)
+- [x] Words in both apps found, and shown on their cards; schedules stay separate
+- [x] Disconnect removes the token and cached data
+- See [WANIKANI.md](WANIKANI.md)
+
+## Phase 6: Japanese features
+
+- [x] JLPT levels from a JLPT field or Anki-style tags (`JLPT_N5`, `JLPT::N4`), on cards and in Progress
+- [x] Kanji, grammar, cloze and custom cards (since stage 2; the cloze pattern fixed for Android)
+- [x] Listening review: opt-in direction; each word with a recording gets a card that plays it first
+- [x] Audio: recordings play on reveal with "Play again"; the phone's Japanese voice reads words without one (can be switched off)
+- [ ] AI example sentences: left out for now at Lee's choice (would use the learner's own key)
+
 ## Then
 
-- Phase 4: Deck Library and Kaishi guided install.
-- Phase 5: WaniKani (API v2, token in Android Keystore, sync, dashboard, duplicates).
-- Phase 6: Japanese features (JLPT, kanji, grammar, audio/TTS, cloze, AI examples).
-- Phase 7: notifications, backup/restore, accessibility, performance, integrity checks.
+- Phase 7 (built): a daily study reminder (only when cards are actually due), backup to
+  one file and restore with an automatic safety copy, a read-only data check that can add
+  missing cards, and a spoken label for revealing the answer.
+
+- After Phase 7 (built): "Fit to my memory" fits FSRS's parameters to the learner's own
+  answers on the phone, compares them on held-back cards, and applies them only if chosen.
+  See [SCHEDULING.md](SCHEDULING.md).
+
+- Learning new words so they stick (built, from Lee's request): a new word is shown in full,
+  untested, then checked after a couple of other cards; hints on the question side; "Not
+  yet" repeats it the same day; fewer new words a day while recent ones aren't remembered
+  the next day (40% or 60% of the usual number, back to normal by itself; can be switched
+  off). Scheduling itself is unchanged: hints and introductions are never ratings.
+- Start a deck again (built): only the cards that keep being forgotten, or the whole deck.
+  A backup is saved first and can be brought back from Settings › Backup; history is kept.
 
 ## Open decisions
 
-- FSRS parameter optimisation: fsrs-rs through JNI on the device, or an optional server.
 - AI examples: which provider, and whether through a small personal backend or a
   user-supplied key (never embedded in the app).
 - Cloud sync: whether to build an optional backend at all, or start with file-based

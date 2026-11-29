@@ -31,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.nihongoflow.core.anki.KnownDecks
 import app.nihongoflow.core.study.Deck
+import app.nihongoflow.core.study.SourceKind
 import app.nihongoflow.core.study.StarterDeck
 import app.nihongoflow.core.study.StudyService
 import app.nihongoflow.ui.Navigator
@@ -75,15 +77,35 @@ fun DecksScreen(study: StudyService, nav: Navigator, refresh: Int, modifier: Mod
 
         Text("Deck Library", style = MaterialTheme.typography.titleLarge)
 
+        // Imports made before decks were recognised still count, by their file or deck name.
+        val kaishiDecks = decks.filter { r ->
+            r.deck.source.kind == SourceKind.KAISHI ||
+                (r.deck.source.kind == SourceKind.ANKI_IMPORT && ("kaishi" in r.deck.source.name.lowercase() || "kaishi" in r.deck.name.lowercase()))
+        }
         SectionCard {
             Text("Kaishi 1.5k", style = MaterialTheme.typography.titleMedium)
             Text("Recommended starter vocabulary: about 1,500 common words with example sentences, audio and pitch accent.")
-            MutedText("By 栗 (donkuri), Tyogin and contributors. Licence: not stated by the authors, so Nihongo Flow does not host or bundle it. You download it from the official page.")
-            MutedText("Beginner · about 1,500 notes · audio and images included in the official download")
-            OutlinedButton(onClick = {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KAISHI_RELEASES)))
-            }) { Text("Open the official download page") }
-            MutedText("After downloading, tap \"Import a file\" above and pick the .apkg file.")
+            MutedText("By ${KnownDecks.kaishi.author}. ${KnownDecks.kaishi.licence}, so Nihongo Flow doesn't host or bundle it. You download it from the authors' official page.")
+            MutedText("Beginner · about 1,500 notes · audio and pictures included in the official download")
+            if (kaishiDecks.isNotEmpty()) {
+                MutedText("Installed · ${kaishiDecks.sumOf { it.cards }} cards")
+                RowSpacer {
+                    Button(onClick = { nav.studyDeck(kaishiDecks.first().deck.id) }) { Text("Study Kaishi") }
+                    OutlinedButton(onClick = { nav.open(Overlay.DeckDetail(kaishiDecks.first().deck.id)) }) { Text("Open deck") }
+                }
+                MutedText("To update it, download the newest release and open it the same way. Your progress is kept.")
+            } else {
+                Text("How to install", style = MaterialTheme.typography.titleSmall)
+                Text("1. Open the official page and download the latest Kaishi .apkg file.")
+                Text("2. When it's downloaded, tap the file and choose Nihongo Flow, or come back here and tap \"Pick the downloaded file\".")
+                Text("3. Check the preview and tap Import. Audio and pictures come along.")
+                RowSpacer {
+                    Button(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KnownDecks.KAISHI_RELEASES))) }
+                    }) { Text("Open the download page") }
+                    OutlinedButton(onClick = { pickFile.launch(arrayOf("*/*")) }) { Text("Pick the downloaded file") }
+                }
+            }
         }
 
         val starterInstalled = decks.any { it.deck.source == StarterDeck.source }
@@ -114,8 +136,6 @@ fun DecksScreen(study: StudyService, nav: Navigator, refresh: Int, modifier: Mod
         )
     }
 }
-
-const val KAISHI_RELEASES = "https://github.com/donkuri/Kaishi/releases/"
 
 @Composable
 fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {

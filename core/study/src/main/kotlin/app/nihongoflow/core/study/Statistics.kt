@@ -22,6 +22,9 @@ data class ProgressStats(
     /** Active cards never studied yet. */
     val cardsNotStarted: Int,
     val suspendedCards: Int,
+    /** Words per JLPT level ("N5"…), and how many of them have been started. */
+    val jlptWords: Map<String, Int> = emptyMap(),
+    val jlptStarted: Map<String, Int> = emptyMap(),
 
     // Positive milestones; nothing here ever resets.
     val itemsStarted: Map<NoteKind, Int>,
@@ -66,6 +69,8 @@ object Statistics {
     ): ProgressStats {
         val started = mutableMapOf<NoteKind, Int>()
         val wellKnown = mutableMapOf<NoteKind, Int>()
+        val jlptWords = mutableMapOf<String, Int>()
+        val jlptStarted = mutableMapOf<String, Int>()
         val noteOfCard = mutableMapOf<CardId, Note>()
         val cardsByNote = cards.groupBy { it.noteId }
         for (note in notes) {
@@ -73,6 +78,10 @@ object Statistics {
             noteCards.forEach { noteOfCard[it.id] = note }
             val states = noteCards.mapNotNull { memory[it.id] }.filter { !it.isNew }
             if (states.isNotEmpty()) started.merge(note.kind, 1, Int::plus)
+            if (note.kind == NoteKind.VOCABULARY) Jlpt.of(note)?.let { level ->
+                jlptWords.merge(level, 1, Int::plus)
+                if (states.isNotEmpty()) jlptStarted.merge(level, 1, Int::plus)
+            }
             if (states.any { it.phase == MemoryPhase.REVIEW && (it.stability ?: 0.0) >= 21.0 }) {
                 wellKnown.merge(note.kind, 1, Int::plus)
             }
@@ -101,6 +110,8 @@ object Statistics {
             totalCards = cards.size,
             cardsNotStarted = cards.count { !it.suspended && (memory[it.id]?.isNew ?: true) },
             suspendedCards = cards.count { it.suspended },
+            jlptWords = jlptWords,
+            jlptStarted = jlptStarted,
             itemsStarted = started,
             itemsWellKnown = wellKnown,
             totalReviews = reviews.size,

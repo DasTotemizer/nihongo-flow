@@ -36,13 +36,27 @@ sealed interface ReviewUi {
         val remaining: Int,
         /** Forgot and Remembered only, instead of Again, Hard, Good and Easy. */
         val twoButtons: Boolean = true,
+        /** Shown under the answer, such as "Also on WaniKani · Guru". */
+        val extra: String? = null,
+        /** A new word shown in full, untested; "Got it" sends it to a quick check shortly. */
+        val introducing: Boolean = false,
+        /** Never answered before (or started again): the answer buttons say "Not yet". */
+        val isNew: Boolean = false,
+        /** The first quick check of a word met earlier in this session. */
+        val checking: Boolean = false,
+        /** How many of the card's hints are showing. */
+        val hintsShown: Int = 0,
     ) : ReviewUi
 
     data class Finished(val answered: Int) : ReviewUi
 }
 
 /** Holds the running session, so it survives switching tabs. No learning logic lives here. */
-class ReviewViewModel(private val study: StudyService) : ViewModel() {
+class ReviewViewModel(
+    private val study: StudyService,
+    /** A note about the card from elsewhere, such as its WaniKani stage. Never affects scheduling. */
+    private val extraInfo: suspend (CardId) -> String? = { null },
+) : ViewModel() {
 
     private val _ui = MutableStateFlow<ReviewUi>(ReviewUi.Loading)
     val ui: StateFlow<ReviewUi> = _ui.asStateFlow()
@@ -82,6 +96,21 @@ class ReviewViewModel(private val study: StudyService) : ViewModel() {
         }
     }
 
+    fun showHint() {
+        val s = _ui.value as? ReviewUi.Showing ?: return
+        if (!s.revealed && s.hintsShown < s.face.hints.size) _ui.value = s.copy(hintsShown = s.hintsShown + 1)
+    }
+
+    /** After meeting a new word: it comes back for a quick check after a couple of other cards. */
+    fun gotIt() {
+        val s = _ui.value as? ReviewUi.Showing ?: return
+        if (!s.introducing) return
+        val current = session ?: return
+        current.introduced(s.cardId)
+        _ui.value = ReviewUi.Loading
+        viewModelScope.launch { showNext() }
+    }
+
     fun reveal() {
         val s = _ui.value as? ReviewUi.Showing ?: return
         if (!s.revealed) _ui.value = s.copy(revealed = true)
@@ -89,7 +118,7 @@ class ReviewViewModel(private val study: StudyService) : ViewModel() {
 
     fun answer(rating: Rating) {
         val s = _ui.value as? ReviewUi.Showing ?: return
-        if (!s.revealed) return
+        if (!s.revealed || s.introducing) return
         val current = session ?: return
         _ui.value = ReviewUi.Loading // prevents double answers while saving
         viewModelScope.launch {
@@ -127,21 +156,28 @@ class ReviewViewModel(private val study: StudyService) : ViewModel() {
             return
         }
         shownAt = System.currentTimeMillis()
+        val settings = study.settings()
+        val isNew = study.isNew(next)
+        val introducing = settings.introduceNewWords && current.needsIntroduction(next, isNew)
         _ui.value = ReviewUi.Showing(
             cardId = next,
             face = face,
-            revealed = false,
+            revealed = introducing,
+            introducing = introducing,
+            isNew = isNew,
+            checking = settings.introduceNewWords && isNew && !introducing,
             previews = study.preview(next),
             now = now,
             answered = current.answered,
             remaining = current.remaining + 1,
-            twoButtons = study.settings().twoButtonReview,
+            twoButtons = settings.twoButtonReview,
+            extra = runCatching { extraInfo(next) }.getOrNull(),
         )
     }
 
     companion object {
-        fun factory(study: StudyService): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ReviewViewModel(study) }
+        fun factory(study: StudyService, extraInfo: suspend (CardId) -> String? = { null }): ViewModelProvider.Factory = viewModelFactory {
+            initializer { ReviewViewModel(study, extraInfo) }
         }
     }
 }

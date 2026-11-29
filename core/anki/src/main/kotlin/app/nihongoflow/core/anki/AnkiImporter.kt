@@ -9,6 +9,7 @@ import app.nihongoflow.core.study.ImportRepository
 import app.nihongoflow.core.study.NoteKind
 import app.nihongoflow.core.study.NoteRules
 import app.nihongoflow.core.study.ProgressRepository
+import app.nihongoflow.core.study.ReviewDirection
 import app.nihongoflow.core.study.SourceKind
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
@@ -124,7 +125,8 @@ class AnkiImporter(
     suspend fun import(pkg: AnkiPackage, options: AnkiImportOptions, mediaDir: File?, sourceName: String): ImportResult {
         val c = pkg.collection
         val now = clock.now()
-        val source = ContentSource(SourceKind.ANKI_IMPORT, sourceName.ifBlank { "Anki" })
+        val source = KnownDecks.identify(sourceName, c.decks.map { it.name })
+            ?: ContentSource(SourceKind.ANKI_IMPORT, sourceName.ifBlank { "Anki" })
         val scheduler = FsrsScheduler(progress.settings().scheduler().copy(enableFuzzing = false))
 
         var skipped = 0
@@ -156,7 +158,8 @@ class AnkiImporter(
             )
         }
 
-        val writer = ImportWriter(collection, sink, now, newId, source)
+        val listening = ReviewDirection.LISTENING in progress.settings().enabledDirections
+        val writer = ImportWriter(collection, sink, now, newId, source, listening)
         val copy: ((String) -> Boolean?)? = mediaDir?.let { dir ->
             { name: String ->
                 val target = File(dir, name)

@@ -56,6 +56,12 @@ interface ProgressRepository {
      */
     suspend fun recordReview(record: ReviewRecord)
 
+    /**
+     * Makes cards new again: their memory state and deferral bookkeeping are removed, so the
+     * next answer starts them fresh. Their review history is kept as it is.
+     */
+    suspend fun resetToNew(cardIds: List<CardId>)
+
     suspend fun reviewsSince(since: Instant): List<ReviewRecord>
     suspend fun reviewsFor(cardId: CardId): List<ReviewRecord>
     suspend fun lastReviewTime(): Instant?

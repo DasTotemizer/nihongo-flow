@@ -50,6 +50,8 @@ fun DeckDetailScreen(study: StudyService, deckId: String, nav: Navigator, refres
     var query by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var restartCounts by remember { mutableStateOf<app.nihongoflow.core.study.RestartCounts?>(null) }
+    var restarted by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     val deck = data.deck
@@ -86,6 +88,11 @@ fun DeckDetailScreen(study: StudyService, deckId: String, nav: Navigator, refres
                         },
                     )
                 }
+                OutlinedButton(
+                    onClick = { scope.launch { restartCounts = study.restartCounts(deckId) } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Start this deck again…") }
+                restarted?.let { MutedText("$it Undo any time from Settings › Backup.") }
                 RowSpacer {
                     OutlinedButton(onClick = { nav.open(Overlay.EditNote(deckId, null)) }) { Text("Add a card") }
                     OutlinedButton(onClick = { renaming = true }) { Text("Rename") }
@@ -115,6 +122,15 @@ fun DeckDetailScreen(study: StudyService, deckId: String, nav: Navigator, refres
         NameDialog("Rename deck", deck.name, onDismiss = { renaming = false }) { name ->
             renaming = false
             scope.launch { study.renameDeck(deck.id, name, deck.description); reload++ }
+        }
+    }
+    restartCounts?.let { counts ->
+        if (deck != null) {
+            RestartDeckDialog(deckId, deck.name, counts, onDismiss = { restartCounts = null }) { message ->
+                restartCounts = null
+                restarted = message
+                reload++
+            }
         }
     }
     if (deleting && deck != null) {

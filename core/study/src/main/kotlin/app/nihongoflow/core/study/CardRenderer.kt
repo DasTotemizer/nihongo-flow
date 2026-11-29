@@ -24,6 +24,8 @@ data class CardFace(
     val backSounds: List<String> = emptyList(),
     val frontImages: List<String> = emptyList(),
     val backImages: List<String> = emptyList(),
+    /** Hints for the question side, mildest first. Showing them never changes scheduling. */
+    val hints: List<String> = emptyList(),
 )
 
 /**
@@ -33,7 +35,7 @@ data class CardFace(
  */
 object CardRenderer {
 
-    fun face(note: Note, card: Card): CardFace = withMedia(note, card, text(note, card))
+    fun face(note: Note, card: Card): CardFace = withMedia(note, card, text(note, card)).copy(hints = Hints.forCard(note, card))
 
     /**
      * Adds the sounds and pictures. Audio that would give the answer away (the word's own
@@ -59,6 +61,7 @@ object CardRenderer {
         return when (card.template) {
             CardTemplate.RECOGNITION -> listOf(Fields.WORD) to vocabBack
             CardTemplate.PRODUCTION -> listOf(Fields.MEANING) to (listOf(Fields.WORD) + vocabBack)
+            CardTemplate.LISTENING -> listOf(Fields.AUDIO) to (listOf(Fields.WORD) + vocabBack)
             CardTemplate.KANJI_MEANING, CardTemplate.KANJI_READING -> listOf(Fields.KANJI) to listOf(Fields.MEANING, Fields.NOTES, Fields.AUDIO, Fields.IMAGE)
             CardTemplate.GRAMMAR -> listOf(Fields.PATTERN) to listOf(Fields.MEANING, Fields.EXPLANATION, Fields.EXAMPLE, Fields.EXAMPLE_MEANING, Fields.NOTES, Fields.AUDIO, Fields.IMAGE)
             CardTemplate.FRONT_TO_BACK -> listOf(Fields.FRONT) to listOf(Fields.BACK, Fields.NOTES, Fields.AUDIO, Fields.IMAGE)
@@ -74,6 +77,10 @@ object CardRenderer {
         )
         CardTemplate.PRODUCTION -> CardFace(
             front = listOfNotNull(en(note.field(Fields.MEANING), FaceLine.Role.PROMPT)),
+            back = vocabularyBack(note, includeWord = true),
+        )
+        CardTemplate.LISTENING -> CardFace(
+            front = listOf(FaceLine("Listen. What's the word, and what does it mean?", FaceLine.Role.LABEL, japanese = false)),
             back = vocabularyBack(note, includeWord = true),
         )
         CardTemplate.KANJI_MEANING -> CardFace(
@@ -117,6 +124,7 @@ object CardRenderer {
 
     private fun vocabularyBack(note: Note, includeWord: Boolean) = listOfNotNull(
         if (includeWord) jp(note.field(Fields.WORD), FaceLine.Role.PROMPT) else null,
+        Jlpt.of(note)?.let { FaceLine("JLPT $it", FaceLine.Role.LABEL, japanese = false) },
         jp(note.field(Fields.READING), FaceLine.Role.READING),
         en(note.field(Fields.MEANING), FaceLine.Role.ANSWER),
         jp(note.field(Fields.PITCH), FaceLine.Role.DETAIL),

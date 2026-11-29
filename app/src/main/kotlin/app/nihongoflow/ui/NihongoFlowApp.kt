@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,8 @@ import app.nihongoflow.ui.home.HomeScreen
 import app.nihongoflow.ui.progress.ProgressScreen
 import app.nihongoflow.ui.review.ReviewScreen
 import app.nihongoflow.ui.review.ReviewUi
+import app.nihongoflow.ui.wanikani.WaniKaniScreen
+import app.nihongoflow.wanikani.WaniKaniService
 import app.nihongoflow.ui.review.ReviewViewModel
 import app.nihongoflow.ui.settings.HolidayScreen
 import app.nihongoflow.ui.settings.SettingsScreen
@@ -59,6 +62,7 @@ sealed interface Overlay {
     data class DeckDetail(val deckId: String) : Overlay
     data class EditNote(val deckId: String, val noteId: String?) : Overlay
     data object Holiday : Overlay
+    data object WaniKani : Overlay
 
     /** Import of a picked file. [id] makes each pick a fresh import. */
     data class Import(val uri: String, val id: String = java.util.UUID.randomUUID().toString()) : Overlay
@@ -74,13 +78,19 @@ class Navigator(
 )
 
 @Composable
-fun NihongoFlowApp(study: StudyService, imports: ImportService) {
+fun NihongoFlowApp(
+    study: StudyService,
+    imports: ImportService,
+    wanikani: WaniKaniService,
+    incoming: Uri? = null,
+    onIncomingHandled: () -> Unit = {},
+) {
     var current by rememberSaveable { mutableStateOf(Destination.HOME) }
     var stack by remember { mutableStateOf(listOf<Overlay>()) }
     // Bumped whenever data may have changed, so screens reload.
     var refresh by remember { mutableIntStateOf(0) }
 
-    val review: ReviewViewModel = viewModel(factory = ReviewViewModel.factory(study))
+    val review: ReviewViewModel = viewModel(factory = ReviewViewModel.factory(study) { wanikani.statusFor(it) })
 
     val nav = remember {
         Navigator(
@@ -89,6 +99,14 @@ fun NihongoFlowApp(study: StudyService, imports: ImportService) {
             back = { stack = stack.dropLast(1); refresh++ },
             studyDeck = { deckId -> review.start(deckId = deckId); stack = emptyList(); current = Destination.REVIEW },
         )
+    }
+
+    // A deck opened from a browser or file manager goes straight to the import preview.
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            nav.open(Overlay.Import(incoming.toString()))
+            onIncomingHandled()
+        }
     }
 
     val context = LocalContext.current
@@ -132,6 +150,7 @@ fun NihongoFlowApp(study: StudyService, imports: ImportService) {
             is Overlay.DeckDetail -> DeckDetailScreen(study, top.deckId, nav, refresh, modifier)
             is Overlay.EditNote -> NoteEditorScreen(study, top.deckId, top.noteId, nav, modifier)
             Overlay.Holiday -> HolidayScreen(study, nav, modifier)
+            Overlay.WaniKani -> WaniKaniScreen(wanikani, nav, modifier)
             is Overlay.Import -> {
                 val vm: ImportViewModel = viewModel(key = top.id, factory = ImportViewModel.factory(imports, Uri.parse(top.uri)))
                 ImportScreen(vm, nav, modifier)

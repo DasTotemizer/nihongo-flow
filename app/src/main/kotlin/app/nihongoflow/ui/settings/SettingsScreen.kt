@@ -24,6 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.nihongoflow.media.DevicePrefs
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.nihongoflow.core.study.ReviewDirection
 import app.nihongoflow.core.study.StudyService
@@ -43,6 +45,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Modifier) {
     var settings by remember { mutableStateOf<StudySettings?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     LaunchedEffect(Unit) { settings = study.settings() }
 
     fun update(change: (StudySettings) -> StudySettings) {
@@ -63,6 +66,12 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
             Text("Holiday Mode", style = MaterialTheme.typography.titleMedium)
             MutedText("Take a break, or switch to short relaxed sessions. Nothing is lost.")
             Button(onClick = { nav.open(Overlay.Holiday) }) { Text("Open Holiday Mode") }
+        }
+
+        SectionCard {
+            Text("WaniKani", style = MaterialTheme.typography.titleMedium)
+            MutedText("Connect your WaniKani account to see your level and reviews, and which words you're learning in both. Read only.")
+            Button(onClick = { nav.open(Overlay.WaniKani) }) { Text("Open WaniKani") }
         }
 
         SectionCard {
@@ -144,6 +153,20 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
         }
 
         SectionCard {
+            Text("Learning new words", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Show a new word in full before testing it", modifier = Modifier.weight(1f))
+                Switch(checked = s.introduceNewWords, onCheckedChange = { on -> update { it.copy(introduceNewWords = on) } })
+            }
+            MutedText("You see the word, reading, meaning, sound and picture first. A quick check follows after a couple of other cards.")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Slow down new words when they aren't sticking", modifier = Modifier.weight(1f))
+                Switch(checked = s.slowNewWords, onCheckedChange = { on -> update { it.copy(slowNewWords = on) } })
+            }
+            MutedText("If you're forgetting a lot of new words by the next day, you get fewer each day until more of them stick. Your reviews aren't affected.")
+        }
+
+        SectionCard {
             Text("Review directions", style = MaterialTheme.typography.titleMedium)
             ReviewDirection.entries.forEach { dir ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -162,6 +185,19 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
         }
 
         SectionCard {
+            Text("Sound", style = MaterialTheme.typography.titleMedium)
+            var speak by remember { mutableStateOf(DevicePrefs.speakWithoutRecording(context)) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Read words aloud when a card has no recording", modifier = Modifier.weight(1f))
+                Switch(checked = speak, onCheckedChange = { speak = it; DevicePrefs.setSpeakWithoutRecording(context, it) })
+            }
+            MutedText("Uses your phone's Japanese voice. Recordings from imported decks always come first.")
+            MutedText("Listening review: switch it on under Review directions. Every word with a recording gets a card where you hear it first.")
+        }
+
+        ReminderSection()
+
+        SectionCard {
             Text("Memory target", style = MaterialTheme.typography.titleMedium)
             Text("Aim to remember ${Formats.percent(s.desiredRetention)} of cards when they come up")
             Slider(
@@ -173,12 +209,16 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
             MutedText("Higher means more reviews; lower means fewer reviews but more forgetting. 90% suits most people.")
         }
 
+        FitToMeSection(s) { settings = it }
+
         SectionCard {
             Text("About", style = MaterialTheme.typography.titleMedium)
             MutedText("Nihongo Flow is an unofficial, independent app. It is not made, endorsed or operated by WaniKani, Anki or the Kaishi authors.")
             MutedText("Scheduling uses FSRS through java-fsrs by Open Spaced Repetition (MIT licence).")
-            MutedText("Your data stays on this device. Nothing is sent anywhere.")
+            MutedText("Your study data stays on this device. The app only goes online to read from WaniKani, and only if you connect it.")
         }
+        BackupSection()
+        DataCheckSection()
     }
 }
 
@@ -189,4 +229,5 @@ private fun directionLabel(d: ReviewDirection) = when (d) {
     ReviewDirection.GRAMMAR -> "Grammar"
     ReviewDirection.CUSTOM -> "My question & answer cards"
     ReviewDirection.CLOZE -> "Cloze sentences"
+    ReviewDirection.LISTENING -> "Listening (hear a word, recall it)"
 }

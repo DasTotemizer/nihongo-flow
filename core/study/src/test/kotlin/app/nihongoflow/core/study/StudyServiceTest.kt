@@ -297,4 +297,189 @@ class StudyServiceTest {
         assertTrue("taberu.mp3" in production.backSounds)
         assertTrue(production.back.none { "[sound:" in it.text })
     }
+
+    @Test
+    fun `listening review is opt in and adds a card only for words with audio`() = runTest {
+        val deck = service.createDeck("Words")
+        val withAudio = assertIs<SaveNoteResult.Saved>(
+            service.saveNote(deck.id, NoteKind.VOCABULARY, mapOf(Fields.WORD to "食べる", Fields.READING to "たべる", Fields.MEANING to "to eat", Fields.AUDIO to "[sound:taberu.mp3]")),
+        ).note
+        val silent = assertIs<SaveNoteResult.Saved>(vocab(deck.id, "飲む", "のむ", "to drink")).note
+        assertTrue(store.cards(withAudio.id).none { it.template == CardTemplate.LISTENING })
+
+        val recognition = store.cards(withAudio.id).first { it.template == CardTemplate.RECOGNITION }
+        service.answer(recognition.id, Rating.GOOD, 3000)
+        val settings = service.settings()
+        service.saveSettings(settings.copy(enabledDirections = settings.enabledDirections + ReviewDirection.LISTENING))
+
+        val listening = store.cards(withAudio.id).single { it.template == CardTemplate.LISTENING }
+        assertTrue(store.cards(silent.id).none { it.template == CardTemplate.LISTENING })
+        assertEquals(1, store.reviewsFor(recognition.id).size) // history untouched
+        val face = service.cardFace(listening.id)!!
+        assertEquals(listOf("taberu.mp3"), face.frontSounds)
+        assertTrue(face.front.none { "食べる" in it.text })
+        assertTrue(face.back.any { it.text == "食べる" })
+    }
+
+    @Test
+    fun `JLPT levels come from the field or Anki-style tags`() = runTest {
+        val now = clock.now
+        fun n(fields: Map<String, String>, tags: Set<String> = emptySet()) =
+            Note("x", "d", NoteKind.VOCABULARY, fields, tags, createdAt = now, updatedAt = now)
+        assertEquals("N5", Jlpt.of(n(mapOf(Fields.JLPT to "N5"))))
+        assertEquals("N4", Jlpt.of(n(emptyMap(), setOf("JLPT_N4"))))
+        assertEquals("N3", Jlpt.of(n(emptyMap(), setOf("Japanese::JLPT::N3"))))
+        assertEquals("N2", Jlpt.of(n(emptyMap(), setOf("jlpt2"))))
+        assertEquals(null, Jlpt.of(n(emptyMap(), setOf("verb", "N"))))
+    }
+
+    @Test
+    fun `the data check finds nothing wrong after normal use and spots orphans`() = runTest {
+        StarterDeck.install(service)
+        val session = service.startSession(service.plan())
+        repeat(5) { session.next(clock.now)?.let { id -> session.onAnswered(id, service.answer(id, Rating.GOOD, 4000), clock.now) } }
+        val ok = service.checkData()
+        assertTrue(ok.healthy, ok.toString())
+        assertTrue(ok.reviews > 0)
+
+        // A note saved straight into a deck that doesn't exist.
+        val stray = Note("stray", "no-such-deck", NoteKind.BASIC, mapOf(Fields.FRONT to "a", Fields.BACK to "b"), createdAt = clock.now, updatedAt = clock.now)
+        store.saveNote(stray, emptyList(), emptyList())
+        val bad = service.checkData()
+        assertEquals(1, bad.itemsWithoutDeck)
+        assertEquals(1, bad.notesMissingCards)
+        assertTrue(!bad.healthy)
+    }
+
+    @Test
+    fun `parameters fitted to real answers are used from the next answer, history untouched`() = runTest {
+        val deck = service.createDeck("Words")
+        repeat(100) { vocab(deck.id, "語$it", "ご$it", "word $it") }
+        val cards = store.allCards()
+        val random = kotlin.random.Random(5)
+        assertEquals(0, service.fittingReadiness().first)
+        kotlin.test.assertFailsWith<app.nihongoflow.core.scheduler.FsrsOptimizer.NotEnoughHistory> { service.fitParameters() }
+        repeat(3) {
+            for (c in cards) {
+                service.answer(c.id, if (random.nextInt(4) == 0) Rating.AGAIN else Rating.GOOD, 3000)
+                clock.advance(1.minutes)
+            }
+            clock.advance((2 + random.nextInt(5)).days)
+        }
+        val (have, need) = service.fittingReadiness()
+        assertEquals(600, have)
+        assertTrue(have >= need)
+        val historyBefore = store.reviewsSince(Instant.DISTANT_PAST)
+        val memoryBefore = store.allMemory()
+
+        val result = service.fitParameters()
+        assertEquals(600, result.reviewsUsed)
+        assertTrue(app.nihongoflow.core.scheduler.ParameterSafeguards.problems(result.parameters).isEmpty())
+        assertNull(service.settings().fsrsParameters, "fitting alone changes nothing")
+
+        service.useFittedParameters(result)
+        assertEquals(result.parameters, service.settings().fsrsParameters)
+        assertEquals(600, service.settings().fsrsFittedFrom)
+        assertEquals(historyBefore, store.reviewsSince(Instant.DISTANT_PAST))
+        assertEquals(memoryBefore, store.allMemory())
+        assertTrue(service.checkData().healthy)
+
+        // The next answer is scheduled with the fitted parameters.
+        val card = cards.first()
+        val before = store.memory(card.id)!!
+        service.answer(card.id, Rating.GOOD, 3000)
+        val expected = app.nihongoflow.core.scheduler.FsrsScheduler(service.settings().scheduler().copy(enableFuzzing = false))
+            .review(before, Rating.GOOD, clock.now)
+        assertEquals(expected.stability, store.memory(card.id)!!.stability)
+
+        service.useDefaultParameters()
+        assertNull(service.settings().fsrsParameters)
+    }
+
+    @Test
+    fun `a deck can start again, only the forgotten cards or all of them, keeping history`() = runTest {
+        val deck = service.createDeck("Words")
+        repeat(4) { vocab(deck.id, "語$it", "ご$it", "word $it") }
+        val other = service.createDeck("Other")
+        vocab(other.id, "猫", "ねこ", "cat")
+        val cards = store.allCards()
+        val inDeck = cards.filter { it.deckId == deck.id }
+        // Everything learned, then one card forgotten.
+        cards.forEach { service.answer(it.id, Rating.EASY, 2000) }
+        clock.advance(30.days)
+        service.answer(inDeck[0].id, Rating.AGAIN, 2000)
+        val historyBefore = store.reviewsSince(Instant.DISTANT_PAST)
+
+        assertEquals(RestartCounts(cards = 8, started = 8, struggling = 1), service.restartCounts(deck.id))
+        assertEquals(1, service.restartDeck(deck.id, onlyStruggling = true))
+        assertNull(store.memory(inDeck[0].id))
+        assertNotNull(store.memory(inDeck[1].id))
+
+        assertEquals(7, service.restartDeck(deck.id, onlyStruggling = false))
+        assertTrue(inDeck.all { store.memory(it.id) == null })
+        assertNotNull(store.memory(cards.first { it.deckId == other.id }.id), "other decks are untouched")
+        assertEquals(historyBefore, store.reviewsSince(Instant.DISTANT_PAST))
+        assertTrue(service.checkData().healthy)
+
+        // Restarted cards come back as new words, within the daily limit, and start a fresh history.
+        val plan = service.plan(deckId = deck.id)
+        assertEquals(service.settings().newCardsPerDay.coerceAtMost(8), plan.queue.count { it.kind == CardKind.NEW })
+        service.answer(inDeck[0].id, Rating.GOOD, 2000)
+        assertTrue(store.reviewsFor(inDeck[0].id).last().stateBefore.isNew)
+        assertTrue(service.checkData().healthy)
+    }
+
+    @Test
+    fun `new words slow down while they aren't being remembered, and pick up again`() = runTest {
+        val deck = service.createDeck("Words")
+        repeat(30) { vocab(deck.id, "語$it", "ご$it", "word $it") }
+        val recognition = store.allCards().filter { it.template == CardTemplate.RECOGNITION }.take(12)
+        assertEquals(NewWordPace(5, 5, 0, 0), service.newWordPace())
+        recognition.forEach { service.answer(it.id, Rating.GOOD, 2000) }
+        clock.advance(1.days)
+        recognition.forEachIndexed { i, c -> service.answer(c.id, if (i < 6) Rating.AGAIN else Rating.GOOD, 2000) }
+        val slow = service.newWordPace()
+        assertEquals(12, slow.checked)
+        assertEquals(6, slow.remembered)
+        assertEquals(2, slow.today)
+        assertTrue(slow.slowed)
+        assertEquals(2, service.plan().queue.count { it.kind == CardKind.NEW })
+
+        // Switched off, the usual number comes back at once.
+        service.saveSettings(service.settings().copy(slowNewWords = false))
+        assertEquals(5, service.newWordPace().today)
+        service.saveSettings(service.settings().copy(slowNewWords = true))
+
+        // Two weeks on, those words have aged out and the pace is back to normal.
+        clock.advance(15.days)
+        assertEquals(5, service.newWordPace().today)
+    }
+
+    @Test
+    fun `hints come from the note and give away a little at a time`() = runTest {
+        val deck = service.createDeck("Words")
+        val note = assertIs<SaveNoteResult.Saved>(
+            service.saveNote(
+                deck.id, NoteKind.VOCABULARY,
+                mapOf(Fields.WORD to "食べる", Fields.READING to "たべる", Fields.MEANING to "to eat", Fields.SENTENCE to "朝ごはんを食べる。", Fields.SENTENCE_MEANING to "I eat breakfast."),
+            ),
+        ).note
+        val cards = store.cards(note.id)
+        val recognition = service.cardFace(cards.first { it.template == CardTemplate.RECOGNITION }.id)!!
+        assertEquals(listOf("Read as たべる", "In a sentence: I eat breakfast."), recognition.hints)
+        val production = service.cardFace(cards.first { it.template == CardTemplate.PRODUCTION }.id)!!
+        assertEquals(listOf("た…る (3 kana)", "In a sentence: 朝ごはんを＿＿＿。"), production.hints)
+    }
+
+    @Test
+    fun `a new word is shown in full first and checked two cards later`() {
+        val planned = listOf("a", "b", "c", "d").map { app.nihongoflow.core.workload.PlannedCard(it, CardKind.NEW, app.nihongoflow.core.workload.PlanReason.NEW_CARD) }
+        val session = ReviewSession(planned)
+        val now = clock.now
+        assertEquals("a", session.next(now))
+        assertTrue(session.needsIntroduction("a", isNew = true))
+        session.introduced("a")
+        assertTrue(!session.needsIntroduction("a", isNew = true))
+        assertEquals(listOf("b", "c", "a", "d"), List(4) { session.next(now) })
+    }
 }

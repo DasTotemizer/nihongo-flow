@@ -25,3 +25,13 @@ Without explicit permission, Nihongo Flow does **not** bundle, host or repackage
 
 If the authors grant permission later, a direct one-tap download from the official release
 URL can be enabled, verifying the file before import.
+
+## In the app (Phase 4)
+
+- The Deck Library card shows a three-step guide: open the official page, download the
+  `.apkg`, then open it with Nihongo Flow (from the browser's download or a file manager,
+  via the app's "Open with" support) or pick it in the app.
+- A package whose file name or deck names say Kaishi is credited to its authors
+  (`KnownDecks.kaishi`), and the card switches to "Installed" with Study and Open buttons.
+- Re-importing a newer release updates the same decks and keeps progress.
+- One-tap download stays off: it needs the authors' permission first.

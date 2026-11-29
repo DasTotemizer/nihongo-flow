@@ -62,6 +62,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.foundation.Image
+import app.nihongoflow.core.study.JapaneseText
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,6 +84,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import app.nihongoflow.media.MediaFiles
 import app.nihongoflow.media.SoundPlayer
+import app.nihongoflow.media.DevicePrefs
+import app.nihongoflow.media.JapaneseVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -89,12 +93,17 @@ import kotlinx.coroutines.withContext
 fun ReviewScreen(vm: ReviewViewModel, nav: Navigator, modifier: Modifier = Modifier) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
+    // Kept for the whole review, so the phone's voice doesn't start up again for every card.
+    val context = LocalContext.current
+    val sounds = remember { SoundPlayer(context) }
+    val voice = remember { JapaneseVoice(context) }
+    DisposableEffect(Unit) { onDispose { sounds.stop(); voice.shutdown() } }
 
     Box(modifier.fillMaxSize().padding(20.dp)) {
         when (val s = ui) {
             ReviewUi.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is ReviewUi.Ready -> ReadyContent(s, vm, nav)
-            is ReviewUi.Showing -> CardContent(s, vm)
+            is ReviewUi.Showing -> CardContent(s, vm, sounds, voice)
             is ReviewUi.Finished -> FinishedContent(s.answered, vm, nav)
         }
     }
@@ -140,18 +149,29 @@ private fun ReadyContent(s: ReviewUi.Ready, vm: ReviewViewModel, nav: Navigator)
 }
 
 @Composable
-private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
+private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundPlayer, voice: JapaneseVoice) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(s.cardId) { runCatching { focus.requestFocus() } }
     val context = LocalContext.current
-    val sounds = remember { SoundPlayer(context) }
-    DisposableEffect(Unit) { onDispose { sounds.stop() } }
+    // With no recording at all, the phone's voice can read the word once the answer shows.
+    val spoken = remember(s.cardId) {
+        if (s.face.frontSounds.isEmpty() && s.face.backSounds.isEmpty() && DevicePrefs.speakWithoutRecording(context)) {
+            s.face.back.firstOrNull { it.japanese && it.role == FaceLine.Role.PROMPT && it.cloze == null }?.text
+        } else null
+    }
     // The question's audio plays when the card shows, the answer's when it's revealed.
     LaunchedEffect(s.cardId, s.revealed) {
         val toPlay = if (s.revealed) s.face.backSounds else s.face.frontSounds
         if (toPlay.isNotEmpty() || !s.revealed) sounds.play(toPlay)
+        if (!s.revealed) voice.stop() else spoken?.let { voice.speak(it) }
     }
-    val replay = if (s.revealed) s.face.frontSounds + s.face.backSounds else s.face.frontSounds
+    val recorded = if (s.revealed) s.face.frontSounds + s.face.backSounds else s.face.frontSounds
+    val canSpeak = s.revealed && spoken != null
+    val replayAction: (() -> Unit)? = when {
+        recorded.isNotEmpty() -> { { sounds.play(recorded) } }
+        canSpeak -> { { voice.speak(spoken!!) } }
+        else -> null
+    }
     val pictures = if (s.revealed) s.face.backImages else s.face.frontImages
     var drag by remember(s.cardId) { mutableFloatStateOf(0f) }
 
@@ -163,7 +183,11 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 when (e.key) {
-                    Key.Spacebar, Key.Enter -> if (!s.revealed) vm.reveal() else vm.answer(Rating.GOOD)
+                    Key.Spacebar, Key.Enter -> when {
+                        s.introducing -> vm.gotIt()
+                        !s.revealed -> vm.reveal()
+                        else -> vm.answer(Rating.GOOD)
+                    }
                     Key.One -> vm.answer(Rating.AGAIN)
                     Key.Two -> vm.answer(if (s.twoButtons) Rating.GOOD else Rating.HARD)
                     Key.Three -> if (!s.twoButtons) vm.answer(Rating.GOOD) else return@onKeyEvent false
@@ -191,13 +215,17 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 Text("Stop", style = MaterialTheme.typography.labelLarge)
             }
         }
+        when {
+            s.introducing -> Text("New word", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            s.checking -> Text("Quick check: you met this a minute ago", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clickable(enabled = !s.revealed) { vm.reveal() }
-                .pointerInput(s.cardId, s.revealed) {
-                    if (!s.revealed) return@pointerInput
+                .clickable(enabled = !s.revealed, onClickLabel = "Show the answer") { vm.reveal() }
+                .pointerInput(s.cardId, s.revealed, s.introducing) {
+                    if (!s.revealed || s.introducing) return@pointerInput
                     // Swipe left for Again, right for Good, once the answer is showing.
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -221,10 +249,10 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
-                if (replay.isNotEmpty()) {
+                if (replayAction != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         FilledTonalButton(
-                            onClick = { sounds.play(replay) },
+                            onClick = replayAction,
                             contentPadding = PaddingValues(horizontal = 14.dp),
                             modifier = Modifier.heightIn(min = 40.dp),
                         ) {
@@ -237,20 +265,41 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                 val lines = if (s.revealed) s.face.back else s.face.front
                 lines.forEach { FaceLineView(it) }
                 pictures.forEach { CardPicture(it) }
+                if (s.revealed) s.extra?.let { MutedText(it) }
                 if (!s.revealed) {
+                    s.face.hints.take(s.hintsShown).forEach { hint ->
+                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+                            JText(
+                                hint,
+                                MaterialTheme.typography.bodyLarge,
+                                japanese = hint.any { JapaneseText.isKana(it) || JapaneseText.isKanji(it) },
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+                    if (s.hintsShown < s.face.hints.size) {
+                        OutlinedButton(onClick = { vm.showHint() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                            Text(if (s.hintsShown == 0) "Show a hint" else "Another hint")
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     MutedText("Tap to show the answer")
                 }
             }
         }
-        if (!s.revealed) {
+        if (s.introducing) {
+            MutedText("Take a moment with it. This isn't a test: you'll be asked in a minute, after a couple of other cards.")
+            Button(onClick = { vm.gotIt() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Got it, test me soon") }
+        } else if (!s.revealed) {
             Button(onClick = { vm.reveal() }, modifier = Modifier.fillMaxWidth()) { Text("Show answer") }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 val ratings = if (s.twoButtons) listOf(Rating.AGAIN, Rating.GOOD) else Rating.entries
                 ratings.forEach { rating ->
                     val label = when (rating) {
-                        Rating.AGAIN -> if (s.twoButtons) "Forgot" else "Again"
+                        Rating.AGAIN -> if (s.isNew) "Not yet" else if (s.twoButtons) "Forgot" else "Again"
                         Rating.HARD -> "Hard"
                         Rating.GOOD -> if (s.twoButtons) "Remembered" else "Good"
                         Rating.EASY -> "Easy"
@@ -271,6 +320,7 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel) {
                     }
                 }
             }
+            if (s.isNew) MutedText("\"Not yet\" shows it again in a few minutes, today.")
         }
     }
 }

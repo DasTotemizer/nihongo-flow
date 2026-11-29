@@ -120,6 +120,9 @@ enum class CardTemplate {
 
     /** One cloze deletion; the card's [Card.clozeNumber] says which. */
     CLOZE,
+
+    /** Hear the word's recording, recall the word and its meaning. Only for words with audio. */
+    LISTENING,
 }
 
 /** The review directions the learner can switch on and off in Settings. */
@@ -130,10 +133,12 @@ enum class ReviewDirection(val templates: Set<CardTemplate>) {
     GRAMMAR(setOf(CardTemplate.GRAMMAR)),
     CUSTOM(setOf(CardTemplate.FRONT_TO_BACK, CardTemplate.BACK_TO_FRONT)),
     CLOZE(setOf(CardTemplate.CLOZE)),
+    LISTENING(setOf(CardTemplate.LISTENING)),
     ;
 
     companion object {
-        val DEFAULT_ENABLED: Set<ReviewDirection> = entries.toSet()
+        /** Listening is opt-in: switching it on adds a card per word that has audio. */
+        val DEFAULT_ENABLED: Set<ReviewDirection> = entries.toSet() - LISTENING
 
         fun enabledTemplates(directions: Set<ReviewDirection>): Set<CardTemplate> =
             directions.flatMapTo(mutableSetOf()) { it.templates }

@@ -67,6 +67,8 @@ internal class ImportWriter(
     private val now: Instant,
     private val newId: () -> String,
     private val source: ContentSource,
+    /** Whether listening review is on, so words with audio get their listening card too. */
+    private val listening: Boolean = false,
 ) {
     suspend fun write(
         incoming: List<IncomingNote>,
@@ -81,7 +83,7 @@ internal class ImportWriter(
         val bySourceId = existing.mapNotNull { n -> n.fields[Fields.ANKI_GUID]?.let { it to n } }.toMap()
         val keys = existing.mapNotNull { n -> NoteRules.duplicateKey(n.kind, n.fields)?.let { "${n.kind}|$it" } }.toMutableSet()
 
-        val decksByName = collection.decks().filter { it.source.kind == SourceKind.ANKI_IMPORT }.associateBy { it.name }.toMutableMap()
+        val decksByName = collection.decks().filter { it.source.kind == SourceKind.ANKI_IMPORT || it.source.kind == SourceKind.KAISHI }.associateBy { it.name }.toMutableMap()
         val newDecks = mutableListOf<Deck>()
         fun deckFor(name: String): Deck = decksByName.getOrPut(name) {
             Deck(newId(), name, source = source, createdAt = now).also { newDecks += it }
@@ -125,7 +127,7 @@ internal class ImportWriter(
                 updatedAt = now,
             )
             val existingCards = previous?.let { collection.cards(it.id) }.orEmpty()
-            val r = CardGenerator.reconcile(note, existingCards, now, nextNewPosition = { ++position }, newId = newId)
+            val r = CardGenerator.reconcile(note, existingCards, now, nextNewPosition = { ++position }, newId = newId, listening = listening)
             val fresh = r.created.map { card ->
                 val src = n.cards[card.templateKey]
                 if (src?.suspended == true) card.copy(suspended = true) else card
