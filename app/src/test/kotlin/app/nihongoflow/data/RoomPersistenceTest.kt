@@ -124,6 +124,8 @@ class RoomPersistenceTest {
         assertEquals(9, settings.newCardsPerDay)
         assertTrue(settings.twoButtonReview)
         assertEquals(null, settings.fsrsParameters)
+        assertTrue(settings.introduceNewWords)
+        assertTrue(settings.slowNewWords)
         assertEquals(listOf("Kept"), study.decks().map { it.name })
 
         // Fitted parameters (schema version 3) survive a restart.

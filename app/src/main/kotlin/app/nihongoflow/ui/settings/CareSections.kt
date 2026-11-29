@@ -119,6 +119,40 @@ fun BackupSection() {
         }
         OutlinedButton(onClick = { pick.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Restore from a backup") }
         message?.let { Text(it) }
+        val copies = remember(pending) {
+            File(context.filesDir, "backups").listFiles()?.filter { it.isFile && it.name.endsWith(".zip") }
+                ?.sortedByDescending { it.lastModified() }?.take(5).orEmpty()
+        }
+        if (copies.isNotEmpty()) {
+            Text("Saved automatically", style = MaterialTheme.typography.titleSmall)
+            MutedText("Taken just before a deck was started again or a backup was restored. Bring one back to undo that.")
+            copies.forEach { file ->
+                val stamp = kotlinx.datetime.Instant.fromEpochMilliseconds(file.lastModified())
+                    .toLocalDateTime(TimeZone.currentSystemDefault())
+                val what = when {
+                    file.name.startsWith("before-restart") -> "Before starting a deck again"
+                    file.name.startsWith("before-restore") -> "Before restoring a backup"
+                    else -> "Saved copy"
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        Text(what)
+                        MutedText("${stamp.date} ${stamp.hour.toString().padStart(2, '0')}:${stamp.minute.toString().padStart(2, '0')}")
+                    }
+                    TextButton(onClick = {
+                        scope.launch {
+                            try {
+                                pending = withContext(Dispatchers.IO) { file to file.inputStream().use { container(context).backups.inspect(it) } }
+                            } catch (e: BackupException) {
+                                message = e.message
+                            } catch (e: Exception) {
+                                message = "That copy couldn't be read."
+                            }
+                        }
+                    }) { Text("Bring back") }
+                }
+            }
+        }
     }
 
     pending?.let { (file, info) ->

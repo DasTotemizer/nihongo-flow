@@ -62,6 +62,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.foundation.Image
+import app.nihongoflow.core.study.JapaneseText
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -181,7 +183,11 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundP
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 when (e.key) {
-                    Key.Spacebar, Key.Enter -> if (!s.revealed) vm.reveal() else vm.answer(Rating.GOOD)
+                    Key.Spacebar, Key.Enter -> when {
+                        s.introducing -> vm.gotIt()
+                        !s.revealed -> vm.reveal()
+                        else -> vm.answer(Rating.GOOD)
+                    }
                     Key.One -> vm.answer(Rating.AGAIN)
                     Key.Two -> vm.answer(if (s.twoButtons) Rating.GOOD else Rating.HARD)
                     Key.Three -> if (!s.twoButtons) vm.answer(Rating.GOOD) else return@onKeyEvent false
@@ -209,13 +215,17 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundP
                 Text("Stop", style = MaterialTheme.typography.labelLarge)
             }
         }
+        when {
+            s.introducing -> Text("New word", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            s.checking -> Text("Quick check: you met this a minute ago", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .clickable(enabled = !s.revealed, onClickLabel = "Show the answer") { vm.reveal() }
-                .pointerInput(s.cardId, s.revealed) {
-                    if (!s.revealed) return@pointerInput
+                .pointerInput(s.cardId, s.revealed, s.introducing) {
+                    if (!s.revealed || s.introducing) return@pointerInput
                     // Swipe left for Again, right for Good, once the answer is showing.
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -257,19 +267,39 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundP
                 pictures.forEach { CardPicture(it) }
                 if (s.revealed) s.extra?.let { MutedText(it) }
                 if (!s.revealed) {
+                    s.face.hints.take(s.hintsShown).forEach { hint ->
+                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+                            JText(
+                                hint,
+                                MaterialTheme.typography.bodyLarge,
+                                japanese = hint.any { JapaneseText.isKana(it) || JapaneseText.isKanji(it) },
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+                    if (s.hintsShown < s.face.hints.size) {
+                        OutlinedButton(onClick = { vm.showHint() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                            Text(if (s.hintsShown == 0) "Show a hint" else "Another hint")
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     MutedText("Tap to show the answer")
                 }
             }
         }
-        if (!s.revealed) {
+        if (s.introducing) {
+            MutedText("Take a moment with it. This isn't a test: you'll be asked in a minute, after a couple of other cards.")
+            Button(onClick = { vm.gotIt() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Got it, test me soon") }
+        } else if (!s.revealed) {
             Button(onClick = { vm.reveal() }, modifier = Modifier.fillMaxWidth()) { Text("Show answer") }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 val ratings = if (s.twoButtons) listOf(Rating.AGAIN, Rating.GOOD) else Rating.entries
                 ratings.forEach { rating ->
                     val label = when (rating) {
-                        Rating.AGAIN -> if (s.twoButtons) "Forgot" else "Again"
+                        Rating.AGAIN -> if (s.isNew) "Not yet" else if (s.twoButtons) "Forgot" else "Again"
                         Rating.HARD -> "Hard"
                         Rating.GOOD -> if (s.twoButtons) "Remembered" else "Good"
                         Rating.EASY -> "Easy"
@@ -290,6 +320,7 @@ private fun CardContent(s: ReviewUi.Showing, vm: ReviewViewModel, sounds: SoundP
                     }
                 }
             }
+            if (s.isNew) MutedText("\"Not yet\" shows it again in a few minutes, today.")
         }
     }
 }

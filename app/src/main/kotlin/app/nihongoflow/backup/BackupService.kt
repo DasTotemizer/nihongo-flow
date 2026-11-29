@@ -153,7 +153,7 @@ class BackupService(
     companion object {
         const val MANIFEST = "manifest.json"
         const val DB_ENTRY = "nihongo-flow.db"
-        const val CURRENT_SCHEMA = 3
+        const val CURRENT_SCHEMA = 4
         private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray()
     }
 }

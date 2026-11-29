@@ -153,6 +153,20 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
         }
 
         SectionCard {
+            Text("Learning new words", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Show a new word in full before testing it", modifier = Modifier.weight(1f))
+                Switch(checked = s.introduceNewWords, onCheckedChange = { on -> update { it.copy(introduceNewWords = on) } })
+            }
+            MutedText("You see the word, reading, meaning, sound and picture first. A quick check follows after a couple of other cards.")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Slow down new words when they aren't sticking", modifier = Modifier.weight(1f))
+                Switch(checked = s.slowNewWords, onCheckedChange = { on -> update { it.copy(slowNewWords = on) } })
+            }
+            MutedText("If you're forgetting a lot of new words by the next day, you get fewer each day until more of them stick. Your reviews aren't affected.")
+        }
+
+        SectionCard {
             Text("Review directions", style = MaterialTheme.typography.titleMedium)
             ReviewDirection.entries.forEach { dir ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

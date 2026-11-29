@@ -31,6 +31,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import java.util.UUID
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 /** What the home screen needs. */
 data class HomeState(
@@ -38,7 +39,28 @@ data class HomeState(
     val holiday: HolidayStatus,
     val deckCount: Int,
     val cardCount: Int,
+    val newWordPace: NewWordPace? = null,
 )
+
+/** What restarting a deck would affect. */
+data class RestartCounts(
+    val cards: Int,
+    /** Cards answered at least once (and not already new again). */
+    val started: Int,
+    /** Started cards that keep being forgotten: forgotten twice or more after learning, or forgotten last time. */
+    val struggling: Int,
+)
+
+/**
+ * How recent new words are going, and how many new words today because of it.
+ *
+ * @property checked new words from the last two weeks that have had their first check on a later day.
+ * @property remembered how many of those were remembered at that check.
+ */
+data class NewWordPace(val usual: Int, val today: Int, val checked: Int, val remembered: Int) {
+    val slowed: Boolean get() = today < usual
+    val share: Double get() = if (checked == 0) 1.0 else remembered.toDouble() / checked
+}
 
 sealed interface SaveNoteResult {
     data class Saved(val note: Note, val cardsCreated: Int) : SaveNoteResult
@@ -77,6 +99,7 @@ class StudyService(
             holiday = holidayStatus(),
             deckCount = decks.size,
             cardCount = decks.sumOf { collection.cardCount(it.id) },
+            newWordPace = newWordPace(),
         )
     }
 
@@ -108,7 +131,8 @@ class StudyService(
             progress.reviewsSince(now - 30.days).mapNotNull { it.durationMillis },
         )
 
-        val manager = WorkloadManager(settings.workload(), scheduler(settings))
+        val paced = settings.copy(newCardsPerDay = newWordPace(settings).today)
+        val manager = WorkloadManager(paced.workload(), scheduler(settings))
         val plan = manager.plan(
             WorkloadRequest(
                 now = now,
@@ -322,6 +346,77 @@ class StudyService(
         return added
     }
 
+    /** Whether the card has never been answered (or was started again). */
+    suspend fun isNew(cardId: CardId): Boolean = progress.memory(cardId)?.isNew ?: true
+
+    // ---- New-word pace --------------------------------------------------------------------
+
+    /**
+     * Looks at new words first answered in the last 14 days and, for those that have had
+     * their first check on a later day, how many were remembered. With at least
+     * [PACE_MIN_CHECKED] of them: 80% or more keeps the usual number of new words, 65% to 80%
+     * gives 60% of it, below 65% gives 40% (always at least one). The memory schedule is
+     * never touched; this only decides how many new words to start.
+     */
+    suspend fun newWordPace(settings: StudySettings? = null): NewWordPace {
+        val s = settings ?: progress.settings()
+        val usual = s.newCardsPerDay
+        val now = clock.now()
+        val rows = progress.reviewsSince(now - 30.days).groupBy { it.cardId }
+        var checked = 0
+        var remembered = 0
+        for (history in rows.values) {
+            val sorted = history.sortedBy { it.reviewedAt }
+            val start = sorted.indexOfLast { it.stateBefore.isNew }
+            if (start < 0 || sorted[start].reviewedAt < now - 14.days) continue
+            val firstDay = sorted[start].reviewedAt
+            val check = sorted.drop(start + 1).firstOrNull { it.reviewedAt - firstDay >= 12.hours } ?: continue
+            checked++
+            if (check.rating != Rating.AGAIN) remembered++
+        }
+        val pace = NewWordPace(usual, usual, checked, remembered)
+        if (!s.slowNewWords || usual <= 1 || checked < PACE_MIN_CHECKED) return pace
+        val today = when {
+            pace.share >= 0.80 -> usual
+            pace.share >= 0.65 -> kotlin.math.ceil(usual * 0.6).toInt()
+            else -> kotlin.math.ceil(usual * 0.4).toInt()
+        }.coerceIn(1, usual)
+        return pace.copy(today = today)
+    }
+
+    // ---- Starting a deck again ------------------------------------------------------------
+
+    private suspend fun restartable(deckId: String): Pair<List<CardId>, List<CardId>> {
+        val ids = collection.notes(deckId).flatMap { collection.cards(it.id) }.map { it.id }
+        val memory = progress.allMemory()
+        val started = ids.filter { memory[it]?.isNew == false }
+        val history = progress.reviewsSince(Instant.DISTANT_PAST).groupBy { it.cardId }
+        val struggling = started.filter { id ->
+            val rows = history[id].orEmpty().sortedBy { it.reviewedAt }
+            val sinceReset = rows.drop(rows.indexOfLast { it.stateBefore.isNew }.coerceAtLeast(0))
+            val lapses = sinceReset.count { it.rating == Rating.AGAIN && it.stateBefore.phase == app.nihongoflow.core.model.MemoryPhase.REVIEW }
+            lapses >= 2 || sinceReset.lastOrNull()?.rating == Rating.AGAIN
+        }
+        return started to struggling
+    }
+
+    suspend fun restartCounts(deckId: String): RestartCounts {
+        val (started, struggling) = restartable(deckId)
+        return RestartCounts(collection.notes(deckId).sumOf { collection.cards(it.id).size }, started.size, struggling.size)
+    }
+
+    /**
+     * Makes a deck's cards new again, all started ones or only those that keep being
+     * forgotten. History is kept; the cards come back through the normal new-word limit.
+     * Returns how many cards were restarted.
+     */
+    suspend fun restartDeck(deckId: String, onlyStruggling: Boolean): Int {
+        val (started, struggling) = restartable(deckId)
+        val ids = if (onlyStruggling) struggling else started
+        progress.resetToNew(ids)
+        return ids.size
+    }
+
     // ---- Fitting FSRS to the learner -----------------------------------------------------
 
     /** Every real answer, one list per card; a card reset to new starts a new list. */
@@ -379,3 +474,6 @@ class StudyService(
         )
     }
 }
+
+/** Fewer checked new words than this and the pace stays as set. */
+const val PACE_MIN_CHECKED = 10

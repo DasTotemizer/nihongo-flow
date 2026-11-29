@@ -78,6 +78,14 @@ the next starts.
   answers on the phone, compares them on held-back cards, and applies them only if chosen.
   See [SCHEDULING.md](SCHEDULING.md).
 
+- Learning new words so they stick (built, from Lee's request): a new word is shown in full,
+  untested, then checked after a couple of other cards; hints on the question side; "Not
+  yet" repeats it the same day; fewer new words a day while recent ones aren't remembered
+  the next day (40% or 60% of the usual number, back to normal by itself; can be switched
+  off). Scheduling itself is unchanged: hints and introductions are never ratings.
+- Start a deck again (built): only the cards that keep being forgotten, or the whole deck.
+  A backup is saved first and can be brought back from Settings › Backup; history is kept.
+
 ## Open decisions
 
 - AI examples: which provider, and whether through a small personal backend or a

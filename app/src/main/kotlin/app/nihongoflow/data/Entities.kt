@@ -138,4 +138,7 @@ data class SettingsEntity(
     val fsrsParameters: String? = null,
     val fsrsFittedAt: String? = null,
     @ColumnInfo(defaultValue = "0") val fsrsFittedFrom: Int = 0,
+    /** Added in schema version 4. */
+    @ColumnInfo(defaultValue = "1") val introduceNewWords: Boolean = true,
+    @ColumnInfo(defaultValue = "1") val slowNewWords: Boolean = true,
 )

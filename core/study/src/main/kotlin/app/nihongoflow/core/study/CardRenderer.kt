@@ -24,6 +24,8 @@ data class CardFace(
     val backSounds: List<String> = emptyList(),
     val frontImages: List<String> = emptyList(),
     val backImages: List<String> = emptyList(),
+    /** Hints for the question side, mildest first. Showing them never changes scheduling. */
+    val hints: List<String> = emptyList(),
 )
 
 /**
@@ -33,7 +35,7 @@ data class CardFace(
  */
 object CardRenderer {
 
-    fun face(note: Note, card: Card): CardFace = withMedia(note, card, text(note, card))
+    fun face(note: Note, card: Card): CardFace = withMedia(note, card, text(note, card)).copy(hints = Hints.forCard(note, card))
 
     /**
      * Adds the sounds and pictures. Audio that would give the answer away (the word's own

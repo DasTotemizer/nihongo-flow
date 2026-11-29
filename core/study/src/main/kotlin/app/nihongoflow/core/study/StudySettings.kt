@@ -27,6 +27,10 @@ data class StudySettings(
     /** When [fsrsParameters] were fitted, and from how many real answers. */
     val fsrsFittedAt: kotlinx.datetime.Instant? = null,
     val fsrsFittedFrom: Int = 0,
+    /** Show a new word in full, untested, before its first quick check. */
+    val introduceNewWords: Boolean = true,
+    /** Give fewer new words a day while recent ones aren't being remembered the next day. */
+    val slowNewWords: Boolean = true,
 ) {
     fun workload() = WorkloadSettings(
         targetSessionMinutes = targetSessionMinutes,
