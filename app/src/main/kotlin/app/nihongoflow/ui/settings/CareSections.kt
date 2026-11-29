@@ -203,3 +203,83 @@ fun DataCheckSection() {
         added?.let { MutedText("Added $it cards.") }
     }
 }
+
+/**
+ * Fits FSRS to the learner's own answers. Fitting changes nothing; the learner sees how the
+ * fitted parameters compare with the ones in use on cards kept out of the fitting, then chooses.
+ */
+@Composable
+fun FitToMeSection(settings: app.nihongoflow.core.study.StudySettings, onChanged: (app.nihongoflow.core.study.StudySettings) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val study = container(context).study
+    var readiness by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var result by remember { mutableStateOf<app.nihongoflow.core.scheduler.OptimisationResult?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(settings.fsrsParameters) { readiness = runCatching { study.fittingReadiness() }.getOrNull() }
+
+    SectionCard {
+        Text("Fit to my memory", style = MaterialTheme.typography.titleMedium)
+        MutedText("FSRS starts with settings that suit most people. Once you've answered enough cards, it can learn how your own memory works, so reviews come at better times for you.")
+        val fittedAt = settings.fsrsFittedAt
+        if (settings.fsrsParameters != null && fittedAt != null) {
+            val date = fittedAt.toLocalDateTime(TimeZone.currentSystemDefault()).date
+            Text("Using settings fitted to your ${settings.fsrsFittedFrom} answers on $date.")
+        } else {
+            Text("Using FSRS's standard settings.")
+        }
+        val r = readiness
+        if (r != null && r.first < r.second) {
+            MutedText("Fitting needs ${r.second} answers; you have ${r.first} so far. That's ${r.second - r.first} to go.")
+        } else if (r != null) {
+            val p = progress
+            OutlinedButton(enabled = p == null, onClick = {
+                result = null
+                error = null
+                progress = 0f
+                scope.launch {
+                    try {
+                        result = withContext(Dispatchers.Default) { study.fitParameters { f -> progress = f.toFloat() } }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = "Fitting didn't work (${e.javaClass.simpleName}). Nothing was changed."
+                    } finally {
+                        progress = null
+                    }
+                }
+            }) { Text(if (p != null) "Fitting… ${(p * 100).toInt()}%" else "Fit to my answers") }
+            MutedText("Takes a few seconds. Nothing changes until you choose.")
+        }
+        result?.let { fit ->
+            val better = 100 * (fit.current.logLoss - fit.fitted.logLoss) / fit.current.logLoss
+            Text("Tested on ${fit.fitted.reviews} of your answers that it didn't learn from:")
+            if (fit.improves) {
+                Text("The fitted settings predict whether you'll remember a card ${"%.1f".format(better)}% better than the ones in use.")
+            }
+            MutedText("Log loss, lower is better: ${"%.4f".format(fit.current.logLoss)} in use, ${"%.4f".format(fit.fitted.logLoss)} fitted.")
+            if (fit.improves) {
+                Button(onClick = {
+                    scope.launch {
+                        study.useFittedParameters(fit)
+                        result = null
+                        onChanged(study.settings())
+                    }
+                }) { Text("Use the fitted settings") }
+                MutedText("Your cards and history stay as they are. Each card moves to the new settings the next time you review it.")
+            } else {
+                MutedText("The fitted settings don't predict your answers better than the ones in use, so nothing needs to change. Try again after more reviews.")
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (settings.fsrsParameters != null) {
+            TextButton(onClick = {
+                scope.launch {
+                    study.useDefaultParameters()
+                    onChanged(study.settings())
+                }
+            }) { Text("Go back to the standard settings") }
+        }
+    }
+}

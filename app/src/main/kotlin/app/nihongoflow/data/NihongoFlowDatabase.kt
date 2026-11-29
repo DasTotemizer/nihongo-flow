@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HolidayEntity::class,
         SettingsEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class NihongoFlowDatabase : RoomDatabase() {
@@ -45,6 +45,15 @@ abstract class NihongoFlowDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_1_2)
+        /** Version 3 adds FSRS parameters fitted to the learner, unset by default. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_settings ADD COLUMN fsrsParameters TEXT")
+                db.execSQL("ALTER TABLE user_settings ADD COLUMN fsrsFittedAt TEXT")
+                db.execSQL("ALTER TABLE user_settings ADD COLUMN fsrsFittedFrom INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

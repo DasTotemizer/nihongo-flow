@@ -134,4 +134,8 @@ data class SettingsEntity(
     val enabledDirections: String,
     /** Added in schema version 2. */
     @ColumnInfo(defaultValue = "1") val twoButtonReview: Boolean = true,
+    /** Added in schema version 3: comma-separated fitted FSRS parameters, null for the defaults. */
+    val fsrsParameters: String? = null,
+    val fsrsFittedAt: String? = null,
+    @ColumnInfo(defaultValue = "0") val fsrsFittedFrom: Int = 0,
 )

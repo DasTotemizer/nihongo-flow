@@ -22,6 +22,11 @@ data class StudySettings(
      * This is FSRS's supported pass/fail use; nothing is estimated or faked.
      */
     val twoButtonReview: Boolean = true,
+    /** FSRS parameters fitted to this learner's own answers; null means FSRS's defaults. */
+    val fsrsParameters: List<Double>? = null,
+    /** When [fsrsParameters] were fitted, and from how many real answers. */
+    val fsrsFittedAt: kotlinx.datetime.Instant? = null,
+    val fsrsFittedFrom: Int = 0,
 ) {
     fun workload() = WorkloadSettings(
         targetSessionMinutes = targetSessionMinutes,
@@ -33,5 +38,5 @@ data class StudySettings(
         casualSessionMinutes = casualSessionMinutes,
     )
 
-    fun scheduler() = SchedulerConfig(desiredRetention = desiredRetention)
+    fun scheduler() = SchedulerConfig(desiredRetention = desiredRetention, parameters = fsrsParameters)
 }

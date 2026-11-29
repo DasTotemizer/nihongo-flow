@@ -350,4 +350,49 @@ class StudyServiceTest {
         assertEquals(1, bad.notesMissingCards)
         assertTrue(!bad.healthy)
     }
+
+    @Test
+    fun `parameters fitted to real answers are used from the next answer, history untouched`() = runTest {
+        val deck = service.createDeck("Words")
+        repeat(100) { vocab(deck.id, "語$it", "ご$it", "word $it") }
+        val cards = store.allCards()
+        val random = kotlin.random.Random(5)
+        assertEquals(0, service.fittingReadiness().first)
+        kotlin.test.assertFailsWith<app.nihongoflow.core.scheduler.FsrsOptimizer.NotEnoughHistory> { service.fitParameters() }
+        repeat(3) {
+            for (c in cards) {
+                service.answer(c.id, if (random.nextInt(4) == 0) Rating.AGAIN else Rating.GOOD, 3000)
+                clock.advance(1.minutes)
+            }
+            clock.advance((2 + random.nextInt(5)).days)
+        }
+        val (have, need) = service.fittingReadiness()
+        assertEquals(600, have)
+        assertTrue(have >= need)
+        val historyBefore = store.reviewsSince(Instant.DISTANT_PAST)
+        val memoryBefore = store.allMemory()
+
+        val result = service.fitParameters()
+        assertEquals(600, result.reviewsUsed)
+        assertTrue(app.nihongoflow.core.scheduler.ParameterSafeguards.problems(result.parameters).isEmpty())
+        assertNull(service.settings().fsrsParameters, "fitting alone changes nothing")
+
+        service.useFittedParameters(result)
+        assertEquals(result.parameters, service.settings().fsrsParameters)
+        assertEquals(600, service.settings().fsrsFittedFrom)
+        assertEquals(historyBefore, store.reviewsSince(Instant.DISTANT_PAST))
+        assertEquals(memoryBefore, store.allMemory())
+        assertTrue(service.checkData().healthy)
+
+        // The next answer is scheduled with the fitted parameters.
+        val card = cards.first()
+        val before = store.memory(card.id)!!
+        service.answer(card.id, Rating.GOOD, 3000)
+        val expected = app.nihongoflow.core.scheduler.FsrsScheduler(service.settings().scheduler().copy(enableFuzzing = false))
+            .review(before, Rating.GOOD, clock.now)
+        assertEquals(expected.stability, store.memory(card.id)!!.stability)
+
+        service.useDefaultParameters()
+        assertNull(service.settings().fsrsParameters)
+    }
 }

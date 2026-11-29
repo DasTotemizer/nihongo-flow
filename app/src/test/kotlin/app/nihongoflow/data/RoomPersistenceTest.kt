@@ -123,7 +123,16 @@ class RoomPersistenceTest {
         val settings = study.settings()
         assertEquals(9, settings.newCardsPerDay)
         assertTrue(settings.twoButtonReview)
+        assertEquals(null, settings.fsrsParameters)
         assertEquals(listOf("Kept"), study.decks().map { it.name })
+
+        // Fitted parameters (schema version 3) survive a restart.
+        val fitted = app.nihongoflow.core.scheduler.FsrsOptimizer.DEFAULT_PARAMETERS.mapIndexed { i, p -> if (i == 20) 0.31 else p }
+        study.saveSettings(settings.copy(fsrsParameters = fitted, fsrsFittedFrom = 700))
+        db.close()
+        db = NihongoFlowDatabase.open(context, name)
+        assertEquals(fitted, service(db).settings().fsrsParameters)
+        assertEquals(700, service(db).settings().fsrsFittedFrom)
         db.close()
     }
 }

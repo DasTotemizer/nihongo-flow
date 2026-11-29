@@ -9,7 +9,11 @@ import app.nihongoflow.core.model.MemoryState
 import app.nihongoflow.core.model.Rating
 import app.nihongoflow.core.model.ReviewRecord
 import app.nihongoflow.core.model.StudyDayClock
+import app.nihongoflow.core.scheduler.FsrsOptimizer
 import app.nihongoflow.core.scheduler.FsrsScheduler
+import app.nihongoflow.core.scheduler.OptimisationResult
+import app.nihongoflow.core.scheduler.ParameterSafeguards
+import app.nihongoflow.core.scheduler.TrainingReview
 import app.nihongoflow.core.workload.DeferralLedger
 import app.nihongoflow.core.workload.NewCardCandidate
 import app.nihongoflow.core.workload.PaceEstimate
@@ -316,6 +320,45 @@ class StudyService(
             }
         }
         return added
+    }
+
+    // ---- Fitting FSRS to the learner -----------------------------------------------------
+
+    /** Every real answer, one list per card; a card reset to new starts a new list. */
+    private suspend fun trainingHistories(): List<List<TrainingReview>> =
+        progress.reviewsSince(Instant.DISTANT_PAST).groupBy { it.cardId }.values.flatMap { rows ->
+            val out = mutableListOf<MutableList<TrainingReview>>()
+            for (r in rows.sortedBy { it.reviewedAt }) {
+                if (r.stateBefore.isNew || out.isEmpty()) out += mutableListOf<TrainingReview>()
+                out.last() += TrainingReview(r.rating, r.reviewedAt)
+            }
+            out
+        }
+
+    /** How many real answers there are, and how many fitting needs. */
+    suspend fun fittingReadiness(): Pair<Int, Int> =
+        progress.reviewsSince(Instant.DISTANT_PAST).size to ParameterSafeguards.MIN_REVIEWS_FOR_OPTIMISATION
+
+    /**
+     * Fits FSRS's parameters to the learner's own answers. Nothing is saved: the learner sees
+     * how the fit compares with what's in use and chooses with [useFittedParameters].
+     */
+    suspend fun fitParameters(onProgress: (Double) -> Unit = {}): OptimisationResult =
+        FsrsOptimizer.optimise(trainingHistories(), progress.settings().fsrsParameters, onProgress = onProgress)
+
+    /**
+     * Uses [result]'s parameters from the next answer on. Existing memory states and history
+     * are left exactly as they are; each card moves to the new parameters as it's reviewed.
+     */
+    suspend fun useFittedParameters(result: OptimisationResult) {
+        ParameterSafeguards.requireValid(result.parameters)
+        progress.saveSettings(
+            progress.settings().copy(fsrsParameters = result.parameters, fsrsFittedAt = clock.now(), fsrsFittedFrom = result.reviewsUsed),
+        )
+    }
+
+    suspend fun useDefaultParameters() {
+        progress.saveSettings(progress.settings().copy(fsrsParameters = null, fsrsFittedAt = null, fsrsFittedFrom = 0))
     }
 
     /** Read-only data check; see [IntegrityCheck]. */

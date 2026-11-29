@@ -28,13 +28,31 @@ Other tests cover each rating on new and review cards, preview accuracy, elapsed
 handling, desired retention, retrievability at the due date, immutability of input state
 and configuration validation.
 
-### Parameter optimisation
+### Parameter optimisation (fit to my memory)
 
-java-fsrs cannot optimise parameters. Optimisation will need fsrs-rs (Rust, via JNI) or a
-server-side py-fsrs run; this is an open decision for a later stage. The safeguards are in
-place now (`ParameterSafeguards`): custom weights must be 21 finite numbers within
-py-fsrs's published bounds, and optimisation is only allowed with at least 512 real
-reviews (py-fsrs's own minimum). Nothing pads or synthesises history.
+java-fsrs can schedule with custom parameters but can't fit them, so `FsrsOptimizer`
+(core:scheduler) fits the 21 FSRS-6 parameters on the phone, in plain Kotlin. No server and
+no native code.
+
+- **Same model as the library.** The fitting model is a line-for-line copy of java-fsrs
+  1.0.0's formulas. `FsrsOptimizerTest` replays 400 random histories, with default and
+  custom parameters, and checks that stability and difficulty match java-fsrs after every
+  answer. Scheduling itself is still done only by java-fsrs.
+- **Method, after fsrs-rs.** It predicts recall at every answer given on a later day than
+  the one before, and minimises binary cross-entropy. It uses Adam (learning rate 0.04 with
+  cosine decay, five passes, batches of about 512 answers) and clips each parameter to
+  py-fsrs's bounds after every step. Gradients are exact, from forward-mode automatic
+  differentiation, and a test checks them against finite differences.
+- **Honest comparison.** A fifth of the cards are held back from fitting. Both the
+  parameters in use and the fitted ones are scored on them, and the app only offers the
+  fitted ones when they predict better. Nothing is applied until the learner chooses.
+- **Nothing rewritten.** Using fitted parameters changes only future answers. Memory states
+  and history stay exactly as they were, and each card moves over as it's reviewed. "Go back
+  to the standard settings" removes them.
+- **Real history only.** At least 512 real answers are needed (py-fsrs's minimum). Nothing
+  is padded or synthesised.
+- On a simulated learner whose memory follows known parameters, fitting closes most of the
+  gap between the defaults and the true parameters on unseen cards. That is tested.
 
 ## B. Workload manager
 

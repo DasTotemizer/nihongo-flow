@@ -195,11 +195,13 @@ fun SettingsScreen(study: StudyService, nav: Navigator, modifier: Modifier = Mod
             MutedText("Higher means more reviews; lower means fewer reviews but more forgetting. 90% suits most people.")
         }
 
+        FitToMeSection(s) { settings = it }
+
         SectionCard {
             Text("About", style = MaterialTheme.typography.titleMedium)
             MutedText("Nihongo Flow is an unofficial, independent app. It is not made, endorsed or operated by WaniKani, Anki or the Kaishi authors.")
             MutedText("Scheduling uses FSRS through java-fsrs by Open Spaced Repetition (MIT licence).")
-            MutedText("Your data stays on this device. Nothing is sent anywhere.")
+            MutedText("Your study data stays on this device. The app only goes online to read from WaniKani, and only if you connect it.")
         }
         BackupSection()
         DataCheckSection()

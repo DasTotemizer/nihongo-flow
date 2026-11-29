@@ -74,9 +74,12 @@ the next starts.
   one file and restore with an automatic safety copy, a read-only data check that can add
   missing cards, and a spoken label for revealing the answer.
 
+- After Phase 7 (built): "Fit to my memory" fits FSRS's parameters to the learner's own
+  answers on the phone, compares them on held-back cards, and applies them only if chosen.
+  See [SCHEDULING.md](SCHEDULING.md).
+
 ## Open decisions
 
-- FSRS parameter optimisation: fsrs-rs through JNI on the device, or an optional server.
 - AI examples: which provider, and whether through a small personal backend or a
   user-supplied key (never embedded in the app).
 - Cloud sync: whether to build an optional backend at all, or start with file-based
